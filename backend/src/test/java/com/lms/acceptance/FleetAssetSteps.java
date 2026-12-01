@@ -110,7 +110,6 @@ public class FleetAssetSteps {
     }
 
     @Given("fleet asset {string} is assigned to vehicle {string} at odometer {long}")
-    @When("fleet asset {string} is assigned to vehicle {string} at odometer {long}")
     public void assign(String number, String vehicle, long odometer) {
         attempt(() -> movements.assign(asset(number), null,
                 new HolderRef(HolderKind.VEHICLE, world.ref("fleet-vehicle:" + vehicle)), odometer, null));
