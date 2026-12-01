@@ -34,6 +34,10 @@ import type {
 } from './milkItineraryTypes';
 import type { AccountDraft, AccountRow, PermissionChoice, RoleCard, RoleDraft } from './userAdminTypes';
 import type {
+  AssetStatus, FleetAssetDraft, FleetAssetFilter, FleetAssetPage, FleetAssetParticulars, FleetBulkItem, FleetBulkOutcome,
+  FleetMovementPage, FleetTypeDraft, FleetTypeEdit, FleetTypeRow, HolderChoice,
+} from '../../../shared/fleet-assets';
+import type {
   ApprovalPolicyDraft, ApprovalPolicyRow, CorridorDraft, CorridorRow, EwayRecordDraft, LineCancellationView,
   OrderCloseSettingsView, SeriesRevisionDraft, SeriesRevisionState,
 } from './smallOpsTypes';
@@ -1140,6 +1144,30 @@ export interface LmsGateway {
   importCorridor(draft: CorridorDraft): Promise<string>;
   /** Clears a lane's corridor; its trips go back to the straight line. */
   clearCorridor(id: string): Promise<void>;
+
+  // ---------------------------------------------------------------- fleet assets (shared/fleet-assets.ts)
+  /** Asset types by code: the active ones unless `status` is INACTIVE or ALL; `category` and `q` narrow. Needs FLEET_ASSET_READ. */
+  fleetTypes(category: string, status: string, q: string): Promise<FleetTypeRow[]>;
+  createFleetType(draft: FleetTypeDraft): Promise<string>;
+  /** Edits a type under the version read; the unit freezes once it has items. */
+  updateFleetType(id: string, version: number, edit: FleetTypeEdit): Promise<void>;
+  setFleetTypeActive(id: string, version: number, active: boolean, reason: string): Promise<void>;
+  /** Numbered items by number, narrowed by type, status, holder kind or text; `cursor` is the `nextCursor` of the page before. */
+  fleetAssets(filter: FleetAssetFilter, cursor?: string): Promise<FleetAssetPage>;
+  createFleetAsset(draft: FleetAssetDraft): Promise<string>;
+  /** A container by its ISO 6346 number, into the CONTAINER type. */
+  addFleetContainer(orgUnitId: string, containerNo: string): Promise<string>;
+  addFleetWagon(orgUnitId: string, wagonNo: string): Promise<string>;
+  updateFleetAsset(id: string, version: number, particulars: FleetAssetParticulars): Promise<void>;
+  assignFleetAsset(id: string, version: number, holder: HolderChoice, odometerKm: number | null, reason: string): Promise<void>;
+  transferFleetAsset(id: string, version: number, holder: HolderChoice, removalKm: number | null, fitKm: number | null,
+    reason: string): Promise<void>;
+  returnFleetAsset(id: string, version: number, odometerKm: number | null, reason: string): Promise<void>;
+  changeFleetAssetStatus(id: string, version: number, status: AssetStatus, reason: string, odometerKm: number | null):
+    Promise<void>;
+  fleetAssetHistory(id: string, cursor?: string): Promise<FleetMovementPage>;
+  /** Assigns each item on its own; the answer says which went through. */
+  bulkAssignFleetAssets(items: FleetBulkItem[], reason: string): Promise<FleetBulkOutcome[]>;
 
   // ---------------------------------------------------------------- user and role administration (user-admin-types.ts)
   /** Users in the caller's subtree whose name or login id contains `q`, optionally of one status. */
