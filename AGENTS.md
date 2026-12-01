@@ -166,7 +166,7 @@ Each bounded context is a top-level package under `com.lms`:
 
 ```
 identity  masterdata  order  planning  sourcing  execution  telematics  finance
-controltower  milkrun  multimodal  warehouse  clientbilling  approvals  statutory  shared
+controltower  milkrun  multimodal  warehouse  fleet  clientbilling  approvals  statutory  shared
 ```
 
 | Module | Role |
@@ -183,6 +183,7 @@ controltower  milkrun  multimodal  warehouse  clientbilling  approvals  statutor
 | `milkrun` | Versioned multi-stop pickup routes, generated circuit runs, per-stop recording, priced completion. |
 | `multimodal` | Itineraries of road and rail legs, railhead terminals, versioned rail rate cards, hand-off dwell rule, missed-connection sweep, announces released rail legs. |
 | `warehouse` | ASN receipt with variances, putaway to bins, append-only stock ledger, pick/wave/pack/dispatch of handling units, back-orders, quarantine, cross-dock. |
+| `fleet` | The carrier's own equipment, not the warehouse's client goods: asset types (numbered, stocked consumable, non-consumable), numbered items with a database-unique number per type, one holder at a time (branch, vehicle, driver or trip), tyre odometer and kilometre accumulation, an explicit status transition table, an append-only `fleet_asset_movement` ledger that the database derives each item's status and holder from, bulk assignment with per-item results, and the container and wagon quick add. |
 | `clientbilling` | Third-party logistics: versioned client contracts (with transport and warehouse tax rates; a version is a draft, then verified through approvals, with an optional end date, an approved extension and approved charge additions; lanes -- origin and destination as a terminal or an LTL zone, mode, load type, a rate basis with weight slabs, transit days, allowed consignees -- and allowances (direct orders, load types) that an order resolves against), service usage, storage computed from the warehouse ledger, client charges (including manual ones raised by finance), monthly invoicing with per-line tax, credit notes against issued invoices, a client statement, client portal isolation, margins. |
 | `settings` | Typed settings registered in code by their owning modules, grouped into profiles per scope (platform, organisation default, org unit, vehicle, customer, vendor, combination, contract, user), effective-dated versions, resolution with provenance, and each person's own preferences. Depends on nothing; peers use `settings::api`. |
 | `approvals` | One approvals module for every flow: requests with a frozen payload, a policy per subject type (copied onto each request), decisions applied in-process by the owning module's handler, the inbox, expiry. Depends on `identity::access` only. |
