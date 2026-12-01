@@ -1,0 +1,267 @@
+# Copyright 2026 Aman Mittal
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+FleetAssetType:
+  type: object
+  description: A kind of fleet asset.
+  properties:
+    id: { type: string, format: uuid }
+    code: { type: string }
+    name: { type: string }
+    category:
+      type: string
+      enum: [NUMBERED, STOCKED_CONSUMABLE, NON_CONSUMABLE]
+    uom: { type: string, description: Frozen once the type has items. }
+    allowedHolderKinds:
+      type: array
+      items: { $ref: "#/components/schemas/FleetHolderKind" }
+    odometerTracked:
+      type: boolean
+      description: Fitting to a vehicle records the odometer, and taking off accumulates the distance run.
+    systemType: { type: boolean, description: One the container and wagon quick add created; its code and category stay. }
+    active: { type: boolean }
+    itemCount: { type: integer, format: int64 }
+    version: { type: integer, format: int64, description: Send as `If-Match` when editing or switching the type off or on. }
+  required: [id, code, name, category, uom, allowedHolderKinds, odometerTracked, systemType, active, itemCount]
+
+FleetAssetTypeSlice:
+  type: object
+  description: One page, by type code. No total and no page number.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetAssetType" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+FleetHolderKind:
+  type: string
+  enum: [BRANCH, VEHICLE, DRIVER, TRIP]
+  description: What can hold an item. A branch is an organisational unit.
+
+FleetAssetStatus:
+  type: string
+  enum: [IN_STOCK, ASSIGNED, DAMAGED, LOST, UNDER_REPAIR, SCRAPPED, SOLD]
+
+CreateFleetAssetTypeRequest:
+  type: object
+  properties:
+    code: { type: string, minLength: 1 }
+    name: { type: string, minLength: 1 }
+    category:
+      type: string
+      enum: [NUMBERED, STOCKED_CONSUMABLE, NON_CONSUMABLE]
+    uom: { type: string, description: Defaults to EA. }
+    allowedHolderKinds:
+      type: array
+      minItems: 1
+      items: { $ref: "#/components/schemas/FleetHolderKind" }
+    odometerTracked: { type: boolean }
+  required: [code, name, category, allowedHolderKinds]
+
+EditFleetAssetTypeRequest:
+  type: object
+  properties:
+    name: { type: string, minLength: 1 }
+    uom: { type: string, minLength: 1 }
+    allowedHolderKinds:
+      type: array
+      minItems: 1
+      items: { $ref: "#/components/schemas/FleetHolderKind" }
+    odometerTracked: { type: boolean }
+  required: [name, uom, allowedHolderKinds]
+
+FleetAsset:
+  type: object
+  description: A numbered item, with its type and, while it is held, its holder.
+  properties:
+    id: { type: string, format: uuid }
+    typeId: { type: string, format: uuid }
+    typeCode: { type: string }
+    typeName: { type: string }
+    category: { type: string }
+    odometerTracked: { type: boolean }
+    orgUnitId: { type: string, format: uuid, description: The unit the item belongs to; its subtree may act on it. }
+    assetNo: { type: string }
+    serialNo: { type: string }
+    make: { type: string }
+    model: { type: string }
+    purchaseDate: { type: string, format: date }
+    status: { $ref: "#/components/schemas/FleetAssetStatus" }
+    holderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    holderId: { type: string, format: uuid }
+    holderLabel: { type: string, description: The holder's own name; the registration number for a vehicle. }
+    fitOdometerKm: { type: integer, format: int64, description: The odometer when fitted to the vehicle it is on. }
+    totalKm: { type: integer, format: int64, description: Distance run on vehicles it has since come off. }
+    version: { type: integer, format: int64, description: Send as `If-Match` when editing. }
+  required: [id, typeId, typeCode, typeName, category, odometerTracked, orgUnitId, assetNo, status, totalKm]
+
+FleetAssetSlice:
+  type: object
+  description: One page, by asset number. No total and no page number.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetAsset" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+FleetAssetMovement:
+  type: object
+  description: One row of an item's append-only history.
+  properties:
+    id: { type: string, format: uuid }
+    movementType:
+      type: string
+      enum: [CREATE, ASSIGN, TRANSFER, RETURN, STATUS_CHANGE]
+    fromStatus: { $ref: "#/components/schemas/FleetAssetStatus" }
+    toStatus: { $ref: "#/components/schemas/FleetAssetStatus" }
+    fromHolderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    fromHolderId: { type: string, format: uuid }
+    toHolderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    toHolderId: { type: string, format: uuid }
+    odometerKm: { type: integer, format: int64, description: The reading when the item came off a vehicle. }
+    fitOdometerKm: { type: integer, format: int64, description: The reading when it was fitted to a vehicle. }
+    kmRun: { type: integer, format: int64, description: The distance it ran on the vehicle it came off. }
+    reason: { type: string }
+    actor: { type: string }
+    occurredAt: { type: string, format: date-time }
+  required: [id, movementType, toStatus, actor, occurredAt]
+
+FleetAssetMovementSlice:
+  type: object
+  description: One page of an item's history, newest first.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetAssetMovement" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+CreateFleetAssetRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    orgUnitId: { type: string, format: uuid }
+    assetNo: { type: string, minLength: 1 }
+    serialNo: { type: string }
+    make: { type: string }
+    model: { type: string }
+    purchaseDate: { type: string, format: date }
+  required: [typeId, orgUnitId, assetNo]
+
+EditFleetAssetRequest:
+  type: object
+  description: Serial, make, model and purchase date, all together; a field left out is cleared.
+  properties:
+    serialNo: { type: string }
+    make: { type: string }
+    model: { type: string }
+    purchaseDate: { type: string, format: date }
+
+QuickAddContainerRequest:
+  type: object
+  properties:
+    orgUnitId: { type: string, format: uuid }
+    containerNo: { type: string, minLength: 1, description: An ISO 6346 number such as CSQU3054383; the check digit is verified. }
+    make: { type: string }
+    model: { type: string }
+    purchaseDate: { type: string, format: date }
+  required: [orgUnitId, containerNo]
+
+QuickAddWagonRequest:
+  type: object
+  properties:
+    orgUnitId: { type: string, format: uuid }
+    wagonNo: { type: string, minLength: 1 }
+    make: { type: string }
+    model: { type: string }
+    purchaseDate: { type: string, format: date }
+  required: [orgUnitId, wagonNo]
+
+AssignFleetAssetRequest:
+  type: object
+  properties:
+    holderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    holderId: { type: string, format: uuid }
+    odometerKm: { type: integer, format: int64, minimum: 0, description: The vehicle's odometer; required to fit an odometer-tracked type to a vehicle. }
+    reason: { type: string, maxLength: 500 }
+  required: [holderKind, holderId]
+
+TransferFleetAssetRequest:
+  type: object
+  properties:
+    holderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    holderId: { type: string, format: uuid }
+    removalOdometerKm: { type: integer, format: int64, minimum: 0, description: The odometer of the vehicle it leaves; required for a tracked type, and not below the fitting reading. }
+    fitOdometerKm: { type: integer, format: int64, minimum: 0, description: The odometer of the vehicle it goes to, for a tracked type. }
+    reason: { type: string, maxLength: 500 }
+  required: [holderKind, holderId]
+
+ReturnFleetAssetRequest:
+  type: object
+  properties:
+    odometerKm: { type: integer, format: int64, minimum: 0, description: The odometer of the vehicle it comes off; required for a tracked type. }
+    reason: { type: string, maxLength: 500 }
+
+ChangeFleetAssetStatusRequest:
+  type: object
+  properties:
+    status: { $ref: "#/components/schemas/FleetAssetStatus" }
+    reason: { type: string, minLength: 1, maxLength: 500 }
+    odometerKm: { type: integer, format: int64, minimum: 0, description: The odometer, when an item held by a vehicle goes out of service. }
+  required: [status, reason]
+
+BulkAssignFleetAssetItem:
+  type: object
+  properties:
+    assetId: { type: string, format: uuid }
+    holderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    holderId: { type: string, format: uuid }
+    odometerKm: { type: integer, format: int64, minimum: 0 }
+  required: [assetId, holderKind, holderId]
+
+BulkAssignFleetAssetsRequest:
+  type: object
+  properties:
+    items:
+      type: array
+      minItems: 1
+      maxItems: 200
+      items: { $ref: "#/components/schemas/BulkAssignFleetAssetItem" }
+    reason: { type: string, maxLength: 500 }
+  required: [items]
+
+FleetAssetItemResult:
+  type: object
+  properties:
+    assetId: { type: string, format: uuid }
+    outcome:
+      type: string
+      enum: [ASSIGNED, REFUSED]
+    code: { type: string, description: For a refused item, the code one request would have answered. }
+    message: { type: string }
+  required: [assetId, outcome]
+
+BulkAssignFleetAssetsResult:
+  type: object
+  description: Every item's outcome, in the order asked.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetAssetItemResult" }
+  required: [items]
