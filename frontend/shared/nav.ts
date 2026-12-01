@@ -78,6 +78,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'warehouse', label: 'Warehouse', sections: [{ items: [
     { key: 'warehouse', label: 'Warehouse operations', route: '/warehouse', any: ['WAREHOUSE_READ'] },
   ] }] },
+  { id: 'fleet', label: 'Fleet', sections: [{ items: [
+    { key: 'fleet-assets', label: 'Fleet assets', route: '/fleet-assets', any: ['FLEET_ASSET_READ'] },
+  ] }] },
   { id: 'multimodal', label: 'Multimodal', sections: [{ items: [
     { key: 'itineraries', label: 'Itineraries', route: '/itineraries', any: ['MULTIMODAL_READ'] },
     { key: 'milk-runs', label: 'Milk runs', route: '/milk-runs', any: ['MILKRUN_READ'] },
