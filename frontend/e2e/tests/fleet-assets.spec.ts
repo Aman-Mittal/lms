@@ -164,9 +164,10 @@ test.describe('the register', () => {
     await page.getByTestId('fa-filter-type').selectOption({ label: 'TYRE' });
     await page.getByTestId('fa-search').fill('t-');
     await page.getByTestId('fa-search-go').click();
-    await expect(page.getByTestId('fa-item')).toHaveCount(1);
-    expect(stub.listQueries.at(-1)).toContain('q=t-');
+    // The count was already 1 before this search, so wait for the row that only this search returns.
     await expect(row(page, 'T-1')).toBeVisible();
+    await expect(page.getByTestId('fa-item')).toHaveCount(1);
+    await expect.poll(() => stub.listQueries.at(-1)).toContain('q=t-');
   });
 
   test('a container is added by an ISO 6346 number whose check digit is right, and a wagon by its number', async ({ page }) => {
