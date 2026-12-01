@@ -92,6 +92,10 @@ tags:
     description: Sites and their geofences.
   - name: Warehouse
     description: Bins, SKUs, receipt, putaway, the stock ledger, pick-pack and cross-dock.
+  - name: Fleet assets
+    description: |
+      The tenant's own fleet equipment -- tyres, batteries, devices, containers, wagons: asset types, numbered
+      items with a unique number, who holds them, an explicit status table and an append-only movement history.
   - name: Compliance
     description: Certificates that have lapsed or are about to.
   - name: Orders

@@ -38,6 +38,10 @@ import type {
   OrderCloseSettingsView, SeriesRevisionDraft, SeriesRevisionState,
 } from './small-ops-types';
 import type { BulkAmendItem, BulkConsignmentOutcome, ConsignmentListPage } from './consignment-bulk-types';
+import type {
+  AssetStatus, FleetAssetDraft, FleetAssetFilter, FleetAssetPage, FleetAssetParticulars, FleetBulkItem, FleetBulkOutcome,
+  FleetMovementPage, FleetTypeDraft, FleetTypeEdit, FleetTypeRow, HolderChoice,
+} from '../../../../shared/fleet-assets';
 import type { MarginPage, ServiceUsageDraft, StorageMonthView } from './client-billing-form-types';
 import type {
   EnquiryConverted, EnquiryDesk, EnquiryDraft, EnquiryFilter, EnquiryPage, OutcomeDraft, QuoteDraft, UploadOutcome,
@@ -1139,6 +1143,30 @@ export abstract class LmsGateway {
   abstract importCorridor(draft: CorridorDraft): Promise<string>;
   /** Clears a lane's corridor; its trips go back to the straight line. */
   abstract clearCorridor(id: string): Promise<void>;
+
+  // ---------------------------------------------------------------- fleet assets (shared/fleet-assets.ts)
+  /** Asset types by code: the active ones unless `status` is INACTIVE or ALL; `category` and `q` narrow. Needs FLEET_ASSET_READ. */
+  abstract fleetTypes(category: string, status: string, q: string): Promise<FleetTypeRow[]>;
+  abstract createFleetType(draft: FleetTypeDraft): Promise<string>;
+  /** Edits a type under the version read; the unit freezes once it has items. */
+  abstract updateFleetType(id: string, version: number, edit: FleetTypeEdit): Promise<void>;
+  abstract setFleetTypeActive(id: string, version: number, active: boolean, reason: string): Promise<void>;
+  /** Numbered items by number, narrowed by type, status, holder kind or text; `cursor` is the `nextCursor` of the page before. */
+  abstract fleetAssets(filter: FleetAssetFilter, cursor?: string): Promise<FleetAssetPage>;
+  abstract createFleetAsset(draft: FleetAssetDraft): Promise<string>;
+  /** A container by its ISO 6346 number, into the CONTAINER type. */
+  abstract addFleetContainer(orgUnitId: string, containerNo: string): Promise<string>;
+  abstract addFleetWagon(orgUnitId: string, wagonNo: string): Promise<string>;
+  abstract updateFleetAsset(id: string, version: number, particulars: FleetAssetParticulars): Promise<void>;
+  abstract assignFleetAsset(id: string, version: number, holder: HolderChoice, odometerKm: number | null, reason: string): Promise<void>;
+  abstract transferFleetAsset(id: string, version: number, holder: HolderChoice, removalKm: number | null, fitKm: number | null,
+                              reason: string): Promise<void>;
+  abstract returnFleetAsset(id: string, version: number, odometerKm: number | null, reason: string): Promise<void>;
+  abstract changeFleetAssetStatus(id: string, version: number, status: AssetStatus, reason: string, odometerKm: number | null):
+    Promise<void>;
+  abstract fleetAssetHistory(id: string, cursor?: string): Promise<FleetMovementPage>;
+  /** Assigns each item on its own; the answer says which went through. */
+  abstract bulkAssignFleetAssets(items: FleetBulkItem[], reason: string): Promise<FleetBulkOutcome[]>;
 
   // ---------------------------------------------------------------- user and role administration (user-admin-types.ts)
   /** Users in the caller's subtree whose name or login id contains `q`, optionally of one status. */
