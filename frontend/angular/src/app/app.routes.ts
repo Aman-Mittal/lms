@@ -74,6 +74,8 @@ export const routes: Routes = [
       { path: 'approvals', loadComponent: () => import('./pages/approvals').then((m) => m.Approvals) },
       // Warehouse operations
       { path: 'warehouse', loadComponent: () => import('./pages/warehouse-desk').then((m) => m.WarehouseDesk) },
+      // Fleet assets
+      { path: 'fleet-assets', loadComponent: () => import('./pages/fleet-assets-desk').then((m) => m.FleetAssetsDesk) },
       // Administration: loaded on first visit, like the maps; few sessions open it.
       { path: 'admin/users', loadComponent: adminDesk, data: { section: 'users' } },
       { path: 'admin/accounts', loadComponent: () => import('./pages/user-accounts').then((m) => m.UserAccounts) },
