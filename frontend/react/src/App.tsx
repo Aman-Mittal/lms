@@ -65,6 +65,7 @@ const MilkRuns = lazy(() => import('./pages/MilkRuns').then((m) => ({ default: m
 // Administration: loaded on first visit too; few sessions open it.
 const AdminDesk = lazy(() => import('./pages/AdminDesk').then((m) => ({ default: m.AdminDesk })));
 const UserAccounts = lazy(() => import('./pages/UserAccounts').then((m) => ({ default: m.UserAccounts })));
+const FleetAssetsDesk = lazy(() => import('./pages/FleetAssetsDesk').then((m) => ({ default: m.FleetAssetsDesk })));
 const RoleDesk = lazy(() => import('./pages/RoleDesk').then((m) => ({ default: m.RoleDesk })));
 const CreditLimits = lazy(() => import('./pages/Credit').then((m) => ({ default: m.CreditLimits })));
 const NumberSeries = lazy(() => import('./pages/NumberSeries').then((m) => ({ default: m.NumberSeries })));
@@ -124,6 +125,8 @@ export function App() {
           <Route path="approvals" element={<ApprovalsPage />} />
           {/* Warehouse operations */}
           <Route path="warehouse" element={<WarehouseDesk />} />
+          {/* Fleet assets */}
+          <Route path="fleet-assets" element={<Deferred><FleetAssetsDesk /></Deferred>} />
           {/* Administration */}
           <Route path="admin/users" element={<Deferred><AdminDesk section="users" /></Deferred>} />
           <Route path="admin/accounts" element={<Deferred><UserAccounts /></Deferred>} />
