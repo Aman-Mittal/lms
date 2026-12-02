@@ -30,5 +30,7 @@ public record AssetTypeView(
         boolean systemType,
         boolean active,
         long itemCount,
-        Long version) {
+        Long version,
+        String costingMethod,
+        String fuelGrade) {
 }
