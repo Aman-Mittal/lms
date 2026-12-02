@@ -22,6 +22,9 @@ import { ConfirmHost } from './confirm-dialog';
 import { EntityPicker } from './entity-picker';
 import { ErrorBanner } from './error-banner';
 import { FleetAssetPanel, type FleetRefusal } from './fleet-asset-panel';
+import { FleetFuelRates } from './fleet-fuel-rates';
+import { FleetModelsAdmin } from './fleet-models-admin';
+import { FleetStockTab } from './fleet-stock-tab';
 import { FleetTypeAdmin } from './fleet-type-admin';
 import { PageHeader } from './page-header';
 import { StatusBadge } from './status-badge';
@@ -31,6 +34,7 @@ import {
   bulkAssignSummary, holderKindsFor, kilometres, stillPicked, type FleetAssetRow, type FleetBulkOutcome, type FleetTypeRow,
   type HolderKind,
 } from '../../../../shared/fleet-assets';
+import type { ModelRow } from '../../../../shared/fleet-stock';
 import { labelFor } from '../../../../shared/format';
 
 /**
@@ -40,7 +44,8 @@ import { labelFor } from '../../../../shared/format';
  */
 @Component({
   selector: 'app-fleet-assets-desk',
-  imports: [ConfirmHost, EntityPicker, ErrorBanner, FleetAssetPanel, FleetTypeAdmin, FormsModule, PageHeader, StatusBadge],
+  imports: [ConfirmHost, EntityPicker, ErrorBanner, FleetAssetPanel, FleetFuelRates, FleetModelsAdmin, FleetStockTab, FleetTypeAdmin,
+    FormsModule, PageHeader, StatusBadge],
   template: `
     <app-page-header title="Fleet assets" />
     <app-confirm-host [(pending)]="pending" />
@@ -52,6 +57,25 @@ import { labelFor } from '../../../../shared/format';
       <app-error-banner [message]="f.message" [code]="f.code" testId="fa-error" codeTestId="fa-refusal" />
     }
 
+    <p class="actions" role="tablist" aria-label="Fleet desk sections" data-testid="fa-tabs">
+      @for (t of tabs; track t.id) {
+        <button type="button" role="tab" [class.link]="tab() !== t.id" [attr.data-testid]="'fa-tab-' + t.id"
+                [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label }}</button>
+      }
+    </p>
+
+    @if (tab() === 'stock') {
+      <app-fleet-stock-tab [types]="types()" [units]="unitOptions()" [canManage]="can()" (done)="say($event)" (refused)="refuse($event)"
+                           (confirm)="pending.set($event)" />
+    }
+    @if (tab() === 'fuel') {
+      <app-fleet-fuel-rates [units]="unitOptions()" (done)="say($event)" (refused)="refuse($event)" />
+    }
+    @if (tab() === 'models') {
+      <app-fleet-models-admin [types]="types()" [canManage]="can()" (changed)="loadModels()" (confirm)="pending.set($event)" />
+    }
+
+    @if (tab() === 'assets') {
     <app-fleet-type-admin (changed)="loadTypes()" (confirm)="pending.set($event)" />
 
     <section data-testid="fa-register">
@@ -174,6 +198,11 @@ import { labelFor } from '../../../../shared/format';
                    (input)="draftMake.set($any($event.target).value)" />
             <input name="model" placeholder="Model" aria-label="Model" data-testid="fa-create-model" [value]="draftModel()"
                    (input)="draftModel.set($any($event.target).value)" />
+            <select name="modelId" aria-label="Catalogue model" data-testid="fa-create-model-id" [value]="draftModelId()"
+                    (change)="draftModelId.set($any($event.target).value)">
+              <option value="" [selected]="draftModelId() === ''">No catalogue model</option>
+              @for (m of modelsOfDraft(); track m.id) { <option [value]="m.id" [selected]="m.id === draftModelId()">{{ m.code }}</option> }
+            </select>
             <input name="purchase" type="date" aria-label="Purchase date" data-testid="fa-create-purchase-date"
                    [value]="draftDate()" (input)="draftDate.set($any($event.target).value)" />
           </div>
@@ -201,8 +230,9 @@ import { labelFor } from '../../../../shared/format';
     }
 
     @if (selected(); as a) {
-      <app-fleet-asset-panel [asset]="a" [types]="types()" [canManage]="can()" (done)="say($event)" (refused)="refuse($event)"
-                             (changed)="reload()" (confirm)="pending.set($event)" />
+      <app-fleet-asset-panel [asset]="a" [types]="types()" [models]="models()" [canManage]="can()" (done)="say($event)"
+                             (refused)="refuse($event)" (changed)="reload()" (confirm)="pending.set($event)" />
+    }
     }
   `,
 })
@@ -221,7 +251,16 @@ export class FleetAssetsDesk implements OnInit {
   protected readonly askFit = (k: HolderKind): boolean => asksFitReading(true, k);
   protected readonly can = computed(() => this.session.can(FLEET_MANAGE_PERMISSION));
 
+  protected readonly tabs = [
+    { id: 'assets', label: 'Assets' }, { id: 'stock', label: 'Stock' }, { id: 'fuel', label: 'Fuel rates' },
+    { id: 'models', label: 'Models and groups' },
+  ] as const;
+  readonly tab = signal<'assets' | 'stock' | 'fuel' | 'models'>('assets');
+
   readonly types = signal<FleetTypeRow[]>([]);
+  readonly models = signal<ModelRow[]>([]);
+  /** The models that may be chosen for an item of the type being added. */
+  readonly modelsOfDraft = computed(() => this.models().filter((m) => m.active && m.typeId === this.draftType()));
   readonly numberedTypes = computed(() => this.types().filter((t) => t.active && t.category === 'NUMBERED'));
   readonly orgUnits = signal<OrgUnitView[]>([]);
   readonly unitChoice = signal<string>(this.session.orgUnitId() ?? '');
@@ -250,6 +289,7 @@ export class FleetAssetsDesk implements OnInit {
   readonly draftMake = signal('');
   readonly draftModel = signal('');
   readonly draftDate = signal('');
+  readonly draftModelId = signal('');
   readonly createError = signal<FleetRefusal | null>(null);
   readonly containerNo = signal('');
   readonly wagonNo = signal('');
@@ -264,6 +304,7 @@ export class FleetAssetsDesk implements OnInit {
 
   ngOnInit(): void {
     void this.loadTypes();
+    void this.loadModels();
     void this.loadUnits();
     void this.search();
   }
@@ -291,6 +332,14 @@ export class FleetAssetsDesk implements OnInit {
       this.types.set(await this.gateway.fleetTypes('', 'ALL', ''));
     } catch {
       this.types.set([]);
+    }
+  }
+
+  async loadModels(): Promise<void> {
+    try {
+      this.models.set(await this.gateway.fleetModels('', '', 'ALL', ''));
+    } catch {
+      this.models.set([]);
     }
   }
 
@@ -382,8 +431,9 @@ export class FleetAssetsDesk implements OnInit {
       const id = await this.gateway.createFleetAsset({
         typeId: this.draftType(), orgUnitId: this.unitChoice(), assetNo: this.draftNo(), serialNo: this.draftSerial(),
         make: this.draftMake(), model: this.draftModel(), purchaseDate: this.draftDate(),
+        modelId: this.draftModelId(),
       });
-      for (const s of [this.draftNo, this.draftSerial, this.draftMake, this.draftModel, this.draftDate]) {
+      for (const s of [this.draftNo, this.draftSerial, this.draftMake, this.draftModel, this.draftDate, this.draftModelId]) {
         s.set('');
       }
       await this.shown(id, 'The asset is added.');
