@@ -29,6 +29,7 @@ import com.lms.fleet.command.domain.AssetCategory;
 import com.lms.fleet.command.domain.AssetItem;
 import com.lms.fleet.command.domain.AssetStatus;
 import com.lms.fleet.command.domain.AssetType;
+import com.lms.fleet.command.domain.CostingMethod;
 import com.lms.fleet.command.domain.HolderKind;
 import com.lms.fleet.command.domain.HolderRef;
 import com.lms.fleet.command.domain.MovementType;
@@ -53,27 +54,28 @@ class FleetAssets {
 
     private static final String TYPE_COLUMNS = """
             id, tenant_id, code, name, category, uom, array_to_string(allowed_holder_kinds, ',') AS holders,
-            odometer_tracked, system_type, active, version
+            odometer_tracked, system_type, active, version, costing_method, fuel_grade
             """;
 
     private static final String ITEM_COLUMNS = """
             id, tenant_id, type_id, org_unit_id, asset_no, serial_no, make, model, purchase_date, status,
             holder_kind, coalesce(holder_unit_id, holder_vehicle_id, holder_driver_id, holder_trip_id) AS holder_id,
-            fit_odometer_km, total_km, version
+            fit_odometer_km, total_km, version, model_id
             """;
 
     private static final RowMapper<AssetType> TYPE = (rs, row) -> new AssetType(
             rs.getObject("id", UUID.class), rs.getObject("tenant_id", UUID.class), rs.getString("code"),
             rs.getString("name"), AssetCategory.valueOf(rs.getString("category")), rs.getString("uom"),
             kindsOf(rs.getString("holders")), rs.getBoolean("odometer_tracked"), rs.getBoolean("system_type"),
-            rs.getBoolean("active"), rs.getObject("version", Long.class));
+            rs.getBoolean("active"), rs.getObject("version", Long.class),
+            CostingMethod.valueOf(rs.getString("costing_method")), rs.getString("fuel_grade"));
 
     private static final RowMapper<AssetItem> ITEM = (rs, row) -> new AssetItem(
             rs.getObject("id", UUID.class), rs.getObject("tenant_id", UUID.class), rs.getObject("type_id", UUID.class),
             rs.getObject("org_unit_id", UUID.class), rs.getString("asset_no"), rs.getString("serial_no"),
             rs.getString("make"), rs.getString("model"), rs.getObject("purchase_date", LocalDate.class),
             AssetStatus.valueOf(rs.getString("status")), holderOf(rs), rs.getObject("fit_odometer_km", Long.class),
-            rs.getLong("total_km"), rs.getObject("version", Long.class));
+            rs.getLong("total_km"), rs.getObject("version", Long.class), rs.getObject("model_id", UUID.class));
 
     private final JdbcClient jdbc;
 
@@ -128,6 +130,23 @@ class FleetAssets {
                 .update();
     }
 
+    /** How many rows the type has in the quantity ledger; its costing method and fuel grade freeze once it has any. */
+    long stockMovementCount(UUID typeId) {
+        return jdbc.sql("SELECT count(*) FROM fleet_stock_movement WHERE type_id = :id")
+                .param("id", typeId).query(Long.class).single();
+    }
+
+    /** The type a model belongs to, and whether it is on; empty when there is no such model for this tenant. */
+    Optional<ModelOwner> modelOwner(UUID modelId) {
+        return jdbc.sql("SELECT type_id, active FROM fleet_asset_model WHERE id = :id").param("id", modelId)
+                .query((rs, row) -> new ModelOwner(rs.getObject("type_id", UUID.class), rs.getBoolean("active")))
+                .optional();
+    }
+
+    /** The type a model is of, and whether it is switched on. */
+    record ModelOwner(UUID typeId, boolean active) {
+    }
+
     /** How many items of the type are held by a holder of this kind right now. */
     long heldCount(UUID typeId, HolderKind kind) {
         return jdbc.sql("SELECT count(*) FROM fleet_asset_item WHERE type_id = :id AND holder_kind = :kind")
@@ -139,14 +158,16 @@ class FleetAssets {
         try {
             jdbc.sql("""
                             INSERT INTO fleet_asset_type (id, tenant_id, code, name, category, uom, allowed_holder_kinds,
-                                                          odometer_tracked, system_type, active, version)
+                                                          odometer_tracked, system_type, active, version,
+                                                          costing_method, fuel_grade)
                             VALUES (:id, :tenantId, :code, :name, :category, :uom, string_to_array(:holders, ','),
-                                    :odometer, :system, TRUE, 0)
+                                    :odometer, :system, TRUE, 0, :costing, :fuelGrade)
                             """)
                     .param("id", type.id()).param("tenantId", type.tenantId()).param("code", type.code())
                     .param("name", type.name()).param("category", type.category().name()).param("uom", type.uom())
                     .param("holders", joined(type.allowedHolderKinds())).param("odometer", type.odometerTracked())
-                    .param("system", type.systemType())
+                    .param("system", type.systemType()).param("costing", type.costingMethod().name())
+                    .param("fuelGrade", type.fuelGrade())
                     .update();
         } catch (DataIntegrityViolationException e) {
             if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("fleet_asset_type_code_unique")) {
@@ -162,12 +183,14 @@ class FleetAssets {
         int rows = jdbc.sql("""
                         UPDATE fleet_asset_type
                            SET name = :name, uom = :uom, allowed_holder_kinds = string_to_array(:holders, ','),
-                               odometer_tracked = :odometer, active = :active, version = version + 1, updated_at = now()
+                               odometer_tracked = :odometer, active = :active, costing_method = :costing,
+                               fuel_grade = :fuelGrade, version = version + 1, updated_at = now()
                          WHERE id = :id AND version = :version
                         """)
                 .param("name", type.name()).param("uom", type.uom()).param("holders", joined(type.allowedHolderKinds()))
                 .param("odometer", type.odometerTracked()).param("active", type.active()).param("id", type.id())
-                .param("version", type.version())
+.param("version", type.version()).param("costing", type.costingMethod().name())
+                .param("fuelGrade", type.fuelGrade())
                 .update();
         if (rows == 0) {
             throw new OptimisticLockingFailureException("Asset type " + type.code() + " changed since it was read");
@@ -195,13 +218,14 @@ class FleetAssets {
         try {
             jdbc.sql("""
                             INSERT INTO fleet_asset_item (id, tenant_id, type_id, org_unit_id, asset_no, serial_no, make,
-                                                          model, purchase_date, version)
-                            VALUES (:id, :tenantId, :typeId, :orgUnitId, :assetNo, :serialNo, :make, :model, :purchaseDate, 0)
+                                                          model, purchase_date, version, model_id)
+                            VALUES (:id, :tenantId, :typeId, :orgUnitId, :assetNo, :serialNo, :make, :model, :purchaseDate, 0,
+                                    :modelId)
                             """)
                     .param("id", item.id()).param("tenantId", item.tenantId()).param("typeId", item.typeId())
                     .param("orgUnitId", item.orgUnitId()).param("assetNo", item.assetNo())
                     .param("serialNo", item.serialNo()).param("make", item.make()).param("model", item.model())
-                    .param("purchaseDate", item.purchaseDate())
+                    .param("purchaseDate", item.purchaseDate()).param("modelId", item.modelId())
                     .update();
         } catch (DataIntegrityViolationException e) {
             if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("fleet_asset_item_no_unique")) {
@@ -217,11 +241,12 @@ class FleetAssets {
         int rows = jdbc.sql("""
                         UPDATE fleet_asset_item
                            SET serial_no = :serialNo, make = :make, model = :model, purchase_date = :purchaseDate,
-                               version = version + 1, updated_at = now()
+                               model_id = :modelId, version = version + 1, updated_at = now()
                          WHERE id = :id AND version = :version
                         """)
                 .param("serialNo", item.serialNo()).param("make", item.make()).param("model", item.model())
-                .param("purchaseDate", item.purchaseDate()).param("id", item.id()).param("version", item.version())
+                .param("purchaseDate", item.purchaseDate()).param("modelId", item.modelId()).param("id", item.id())
+                .param("version", item.version())
                 .update();
         if (rows == 0) {
             throw new OptimisticLockingFailureException("Asset " + item.assetNo() + " changed since it was read");
