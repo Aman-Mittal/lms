@@ -189,7 +189,7 @@ class FleetAssets {
                         """)
                 .param("name", type.name()).param("uom", type.uom()).param("holders", joined(type.allowedHolderKinds()))
                 .param("odometer", type.odometerTracked()).param("active", type.active()).param("id", type.id())
-.param("version", type.version()).param("costing", type.costingMethod().name())
+                .param("version", type.version()).param("costing", type.costingMethod().name())
                 .param("fuelGrade", type.fuelGrade())
                 .update();
         if (rows == 0) {

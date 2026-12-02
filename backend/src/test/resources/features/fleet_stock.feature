@@ -12,8 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-Feature: Fleet assets are numbered, held by one holder at a time, and moved only through the ledger
-
 Feature: Fleet consumables are counted per branch in an append-only ledger, valued by layers, and fuel is priced by dated rates
   Issue #283.
 
