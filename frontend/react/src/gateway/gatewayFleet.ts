@@ -50,6 +50,7 @@ function typeOf(t: FleetAssetType): FleetTypeRow {
     id: text(t.id), code: text(t.code), name: text(t.name), category: text(t.category) as FleetCategory, uom: text(t.uom),
     allowedHolderKinds: (t.allowedHolderKinds ?? []).map((k) => text(k) as HolderKind), odometerTracked: t.odometerTracked ?? false,
     systemType: t.systemType ?? false, active: t.active ?? true, itemCount: t.itemCount ?? 0, version: t.version ?? 0,
+    costingMethod: text(t.costingMethod) === 'LIFO' ? 'LIFO' : 'FIFO', fuelGrade: text(t.fuelGrade),
   };
 }
 
@@ -60,6 +61,7 @@ function assetOf(a: FleetAsset): FleetAssetRow {
     serialNo: text(a.serialNo), make: text(a.make), model: text(a.model), purchaseDate: dayText(a.purchaseDate),
     status: text(a.status) as AssetStatus, holderKind: text(a.holderKind) as HolderKind | '', holderId: text(a.holderId),
     holderLabel: text(a.holderLabel), fitOdometerKm: a.fitOdometerKm ?? null, totalKm: a.totalKm ?? 0, version: a.version ?? 0,
+    modelId: text(a.modelId), modelName: text(a.modelName),
   };
 }
 
@@ -94,6 +96,8 @@ export function fleetVerbs(config: Configuration): FleetVerbs {
         createFleetAssetTypeRequest: {
           code: d.code.trim(), name: d.name.trim(), category: d.category as unknown as CreateFleetAssetTypeRequestCategoryEnum, uom: blankAsAbsent(d.uom),
           allowedHolderKinds: d.allowedHolderKinds as unknown as FleetHolderKind[], odometerTracked: d.odometerTracked,
+          costingMethod: d.costingMethod as unknown as undefined,
+          fuelGrade: d.category === 'STOCKED_CONSUMABLE' ? blankAsAbsent(d.fuelGrade) : undefined,
         },
       })).id)),
 
@@ -128,6 +132,7 @@ export function fleetVerbs(config: Configuration): FleetVerbs {
         createFleetAssetRequest: {
           typeId: d.typeId, orgUnitId: d.orgUnitId, assetNo: d.assetNo.trim(), serialNo: blankAsAbsent(d.serialNo),
           make: blankAsAbsent(d.make), model: blankAsAbsent(d.model), purchaseDate: dayOf(d.purchaseDate),
+          modelId: blankAsAbsent(d.modelId),
         },
       })).id)),
 
@@ -144,7 +149,7 @@ export function fleetVerbs(config: Configuration): FleetVerbs {
         await api.updateFleetAsset({
           id, ifMatch: ifMatch(version), editFleetAssetRequest: {
             serialNo: blankAsAbsent(p.serialNo), make: blankAsAbsent(p.make), model: blankAsAbsent(p.model),
-            purchaseDate: dayOf(p.purchaseDate),
+            purchaseDate: dayOf(p.purchaseDate), modelId: blankAsAbsent(p.modelId),
           },
         });
       }),
