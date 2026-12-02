@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import com.lms.fleet.command.AssetTypeService;
 import com.lms.fleet.command.domain.AssetCategory;
+import com.lms.fleet.command.domain.CostingMethod;
 import com.lms.fleet.command.domain.HolderKind;
 import com.lms.fleet.query.AssetTypeView;
 import com.lms.fleet.query.FleetAssetQueryService;
@@ -72,7 +73,8 @@ public class FleetAssetTypeController {
     @PostMapping("/api/v1/fleet/asset-types")
     public ResponseEntity<IdResponse> create(@Valid @RequestBody CreateAssetTypeRequest request) {
         UUID id = types.create(request.code(), request.name(), request.category(), request.uom(),
-                request.allowedHolderKinds(), Boolean.TRUE.equals(request.odometerTracked()));
+                request.allowedHolderKinds(), Boolean.TRUE.equals(request.odometerTracked()), request.costingMethod(),
+                request.fuelGrade());
         return ResponseEntity.created(URI.create("/api/v1/fleet/asset-types/" + id)).body(new IdResponse(id));
     }
 
@@ -82,7 +84,8 @@ public class FleetAssetTypeController {
                                      @RequestHeader(value = "If-Match", required = false) String ifMatch,
                                      @Valid @RequestBody EditAssetTypeRequest request) {
         types.edit(id, IfMatch.version(ifMatch, "the asset type's version"), request.name(), request.uom(),
-                request.allowedHolderKinds(), Boolean.TRUE.equals(request.odometerTracked()));
+                request.allowedHolderKinds(), Boolean.TRUE.equals(request.odometerTracked()), request.costingMethod(),
+                request.fuelGrade());
         return ResponseEntity.noContent().build();
     }
 
@@ -104,10 +107,11 @@ public class FleetAssetTypeController {
 
     public record CreateAssetTypeRequest(@NotBlank String code, @NotBlank String name, @NotNull AssetCategory category,
                                          String uom, @NotEmpty Set<HolderKind> allowedHolderKinds,
-                                         Boolean odometerTracked) {
+                                         Boolean odometerTracked, CostingMethod costingMethod, String fuelGrade) {
     }
 
     public record EditAssetTypeRequest(@NotBlank String name, @NotBlank String uom,
-                                       @NotEmpty Set<HolderKind> allowedHolderKinds, Boolean odometerTracked) {
+                                       @NotEmpty Set<HolderKind> allowedHolderKinds, Boolean odometerTracked,
+                                       CostingMethod costingMethod, String fuelGrade) {
     }
 }
