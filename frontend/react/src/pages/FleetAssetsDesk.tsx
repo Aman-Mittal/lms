@@ -21,6 +21,9 @@ import { useSession } from '../session';
 import { useConfirm } from './ConfirmDialog';
 import { ErrorBanner } from './ErrorBanner';
 import { FleetAssetPanel, type FleetRefusal } from './FleetAssetPanel';
+import { FleetFuelRates } from './FleetFuelRates';
+import { FleetModelsAdmin } from './FleetModelsAdmin';
+import { FleetStockTab } from './FleetStockTab';
 import { FleetTypeAdmin } from './FleetTypeAdmin';
 import { PageHeader } from './PageHeader';
 import { StatusBadge } from './StatusBadge';
@@ -28,9 +31,16 @@ import {
   ASSET_STATUSES, FLEET_MANAGE_PERMISSION, HOLDER_KINDS, HOLDER_LABELS, HOLDER_PICK_KIND, MAX_BULK_ASSETS, asksFitReading,
   bulkAssignSummary, kilometres, stillPicked, type FleetAssetRow, type FleetBulkOutcome, type FleetTypeRow, type HolderKind,
 } from '../../../shared/fleet-assets';
+import type { ModelRow } from '../../../shared/fleet-stock';
 import { labelFor } from '../../../shared/format';
 
 const NO_FILTER = { typeId: '', status: '', holderKind: '', q: '' };
+
+const TABS = [
+  { id: 'assets', label: 'Assets' }, { id: 'stock', label: 'Stock' }, { id: 'fuel', label: 'Fuel rates' },
+  { id: 'models', label: 'Models and groups' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
 
 function problem(e: unknown): FleetRefusal {
   return { code: e instanceof ApiProblem ? e.code : '', message: (e as Error).message };
@@ -46,7 +56,9 @@ export function FleetAssetsDesk() {
   const manage = can(FLEET_MANAGE_PERMISSION);
   const confirm = useConfirm();
   const ownUnit = auth?.orgUnitId ?? '';
+  const [tab, setTab] = useState<Tab>('assets');
   const [types, setTypes] = useState<FleetTypeRow[]>([]);
+  const [models, setModels] = useState<ModelRow[]>([]);
   const [units, setUnits] = useState<OrgUnitView[]>([]);
   const [unitChoice, setUnitChoice] = useState(ownUnit);
   const [filter, setFilter] = useState(NO_FILTER);
@@ -64,6 +76,7 @@ export function FleetAssetsDesk() {
   const [draftMake, setDraftMake] = useState('');
   const [draftModel, setDraftModel] = useState('');
   const [draftDate, setDraftDate] = useState('');
+  const [draftModelId, setDraftModelId] = useState('');
   const [createError, setCreateError] = useState<FleetRefusal | null>(null);
   const [containerNo, setContainerNo] = useState('');
   const [wagonNo, setWagonNo] = useState('');
@@ -76,6 +89,8 @@ export function FleetAssetsDesk() {
   const [bulkResults, setBulkResults] = useState<FleetBulkOutcome[]>([]);
 
   const numberedTypes = types.filter((t) => t.active && t.category === 'NUMBERED');
+  /** The models that may be chosen for an item of the type being added. */
+  const modelsOfDraft = models.filter((m) => m.active && m.typeId === draftType);
   const activeUnits = units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name }));
   // The caller's own unit is always offered, even if the list of units could not be read.
   const unitOptions = !ownUnit || activeUnits.some((u) => u.id === ownUnit)
@@ -88,6 +103,14 @@ export function FleetAssetsDesk() {
       setTypes(await gateway.fleetTypes('', 'ALL', ''));
     } catch {
       setTypes([]);
+    }
+  }
+
+  async function loadModels() {
+    try {
+      setModels(await gateway.fleetModels('', '', 'ALL', ''));
+    } catch {
+      setModels([]);
     }
   }
 
@@ -106,6 +129,7 @@ export function FleetAssetsDesk() {
 
   useEffect(() => {
     void loadTypes();
+    void loadModels();
     gateway.orgUnits().then(setUnits, () => setUnits([]));
     void search();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -194,13 +218,14 @@ export function FleetAssetsDesk() {
     try {
       const id = await gateway.createFleetAsset({
         typeId: draftType, orgUnitId: unitChoice, assetNo: draftNo, serialNo: draftSerial, make: draftMake, model: draftModel,
-        purchaseDate: draftDate,
+        purchaseDate: draftDate, modelId: draftModelId,
       });
       setDraftNo('');
       setDraftSerial('');
       setDraftMake('');
       setDraftModel('');
       setDraftDate('');
+      setDraftModelId('');
       await shown(id, 'The asset is added.');
     } catch (e) {
       setCreateError(problem(e));
@@ -246,6 +271,23 @@ export function FleetAssetsDesk() {
       {done && <p className="ok" role="status" data-testid="fa-done">{done}</p>}
       {refusal && <ErrorBanner message={refusal.message} code={refusal.code} testId="fa-error" codeTestId="fa-refusal" />}
 
+      <p className="actions" role="tablist" aria-label="Fleet desk sections" data-testid="fa-tabs">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" className={tab === t.id ? '' : 'link'} data-testid={`fa-tab-${t.id}`}
+            aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </p>
+
+      {tab === 'stock' && (
+        <FleetStockTab types={types} units={unitOptions} canManage={manage} onDone={say} onRefused={refuse} ask={confirm.ask} />
+      )}
+      {tab === 'fuel' && <FleetFuelRates units={unitOptions} onDone={say} onRefused={refuse} />}
+      {tab === 'models' && (
+        <FleetModelsAdmin types={types} canManage={manage} onChanged={() => void loadModels()} ask={confirm.ask} />
+      )}
+
+      {tab === 'assets' && (
+      <>
       <FleetTypeAdmin onChanged={() => void loadTypes()} ask={confirm.ask} />
 
       <section data-testid="fa-register">
@@ -367,6 +409,11 @@ export function FleetAssetsDesk() {
                 onChange={(ev) => setDraftMake(ev.target.value)} />
               <input name="model" placeholder="Model" aria-label="Model" data-testid="fa-create-model" value={draftModel}
                 onChange={(ev) => setDraftModel(ev.target.value)} />
+              <select name="modelId" aria-label="Catalogue model" data-testid="fa-create-model-id" value={draftModelId}
+                onChange={(ev) => setDraftModelId(ev.target.value)}>
+                <option value="">No catalogue model</option>
+                {modelsOfDraft.map((m) => <option key={m.id} value={m.id}>{m.code}</option>)}
+              </select>
               <input name="purchase" type="date" aria-label="Purchase date" data-testid="fa-create-purchase-date"
                 value={draftDate} onChange={(ev) => setDraftDate(ev.target.value)} />
             </div>
@@ -402,8 +449,10 @@ export function FleetAssetsDesk() {
       )}
 
       {selected && (
-        <FleetAssetPanel asset={selected} types={types} canManage={manage} onDone={say} onRefused={refuse}
+        <FleetAssetPanel asset={selected} types={types} models={models} canManage={manage} onDone={say} onRefused={refuse}
           onChanged={() => void reload()} ask={confirm.ask} />
+      )}
+      </>
       )}
       {confirm.dialog}
     </>
