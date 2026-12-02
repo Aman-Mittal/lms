@@ -58,6 +58,10 @@ export interface FleetTypeRow {
   active: boolean;
   itemCount: number;
   version: number;
+  /** How a consumable is valued from its receipt layers. */
+  costingMethod: 'FIFO' | 'LIFO';
+  /** Empty unless the type is a fuel, whose issue to a vehicle is valued at the fuel rate. */
+  fuelGrade: string;
 }
 
 export interface FleetTypeDraft {
@@ -67,6 +71,9 @@ export interface FleetTypeDraft {
   uom: string;
   allowedHolderKinds: HolderKind[];
   odometerTracked: boolean;
+  costingMethod: 'FIFO' | 'LIFO';
+  /** Only for a stocked consumable; empty for none. */
+  fuelGrade: string;
 }
 
 /** What an edit of a type may change: not the code, not the category. */
@@ -99,6 +106,9 @@ export interface FleetAssetRow {
   fitOdometerKm: number | null;
   totalKm: number;
   version: number;
+  /** The model of its own type the item carries; empty for none. */
+  modelId: string;
+  modelName: string;
 }
 
 export interface FleetAssetDraft {
@@ -109,6 +119,7 @@ export interface FleetAssetDraft {
   make: string;
   model: string;
   purchaseDate: string;
+  modelId: string;
 }
 
 /** The descriptive fields an edit replaces together. */
@@ -117,6 +128,7 @@ export interface FleetAssetParticulars {
   make: string;
   model: string;
   purchaseDate: string;
+  modelId: string;
 }
 
 export interface FleetAssetFilter {

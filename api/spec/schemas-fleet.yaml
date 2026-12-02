@@ -32,8 +32,10 @@ FleetAssetType:
     systemType: { type: boolean, description: One the container and wagon quick add created; its code and category stay. }
     active: { type: boolean }
     itemCount: { type: integer, format: int64 }
+    costingMethod: { $ref: "#/components/schemas/FleetCostingMethod" }
+    fuelGrade: { type: string, description: Set on a fuel type; an issue of it to a vehicle is valued at the fuel rate. }
     version: { type: integer, format: int64, description: Send as `If-Match` when editing or switching the type off or on. }
-  required: [id, code, name, category, uom, allowedHolderKinds, odometerTracked, systemType, active, itemCount]
+  required: [id, code, name, category, uom, allowedHolderKinds, odometerTracked, systemType, active, itemCount, costingMethod]
 
 FleetAssetTypeSlice:
   type: object
@@ -69,6 +71,8 @@ CreateFleetAssetTypeRequest:
       minItems: 1
       items: { $ref: "#/components/schemas/FleetHolderKind" }
     odometerTracked: { type: boolean }
+    costingMethod: { $ref: "#/components/schemas/FleetCostingMethod" }
+    fuelGrade: { type: string, description: Only for a STOCKED_CONSUMABLE type. }
   required: [code, name, category, allowedHolderKinds]
 
 EditFleetAssetTypeRequest:
@@ -81,6 +85,8 @@ EditFleetAssetTypeRequest:
       minItems: 1
       items: { $ref: "#/components/schemas/FleetHolderKind" }
     odometerTracked: { type: boolean }
+    costingMethod: { $ref: "#/components/schemas/FleetCostingMethod" }
+    fuelGrade: { type: string, description: Left as it is when absent; blank switches the fuel designation off. }
   required: [name, uom, allowedHolderKinds]
 
 FleetAsset:
@@ -105,6 +111,8 @@ FleetAsset:
     holderLabel: { type: string, description: The holder's own name; the registration number for a vehicle. }
     fitOdometerKm: { type: integer, format: int64, description: The odometer when fitted to the vehicle it is on. }
     totalKm: { type: integer, format: int64, description: Distance run on vehicles it has since come off. }
+    modelId: { type: string, format: uuid, description: The model of its own type the item carries. }
+    modelName: { type: string }
     version: { type: integer, format: int64, description: Send as `If-Match` when editing. }
   required: [id, typeId, typeCode, typeName, category, odometerTracked, orgUnitId, assetNo, status, totalKm]
 
@@ -162,16 +170,18 @@ CreateFleetAssetRequest:
     make: { type: string }
     model: { type: string }
     purchaseDate: { type: string, format: date }
+    modelId: { type: string, format: uuid, description: A model of the item's own type; see `/fleet/asset-models`. }
   required: [typeId, orgUnitId, assetNo]
 
 EditFleetAssetRequest:
   type: object
-  description: Serial, make, model and purchase date, all together; a field left out is cleared.
+  description: Serial, make, model, purchase date and model id, all together; a field left out is cleared.
   properties:
     serialNo: { type: string }
     make: { type: string }
     model: { type: string }
     purchaseDate: { type: string, format: date }
+    modelId: { type: string, format: uuid, description: A model of the item's own type. }
 
 QuickAddContainerRequest:
   type: object

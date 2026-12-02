@@ -23,6 +23,7 @@ import { confirmWording, type PendingConfirm } from '../../../shared/confirm';
 import {
   FLEET_CATEGORIES, FLEET_MANAGE_PERMISSION, HOLDER_KINDS, HOLDER_LABELS, type FleetCategory, type FleetTypeRow, type HolderKind,
 } from '../../../shared/fleet-assets';
+import { COSTING_METHODS, type CostingMethod } from '../../../shared/fleet-stock';
 import { labelFor } from '../../../shared/format';
 
 interface Refusal {
@@ -57,6 +58,8 @@ export function FleetTypeAdmin({ onChanged, ask }: { onChanged: () => void; ask:
   const [uom, setUom] = useState('');
   const [holders, setHolders] = useState<HolderKind[]>(['BRANCH', 'VEHICLE']);
   const [odometer, setOdometer] = useState(false);
+  const [costing, setCosting] = useState<CostingMethod>('FIFO');
+  const [fuelGrade, setFuelGrade] = useState('');
   const [createError, setCreateError] = useState<Refusal | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [editName, setEditName] = useState('');
@@ -100,12 +103,13 @@ export function FleetTypeAdmin({ onChanged, ask }: { onChanged: () => void; ask:
     setCreateError(null);
     try {
       const id = await gateway.createFleetType({
-        code, name, category, uom, allowedHolderKinds: holders, odometerTracked: odometer,
+        code, name, category, uom, allowedHolderKinds: holders, odometerTracked: odometer, costingMethod: costing, fuelGrade,
       });
       setCode('');
       setName('');
       setUom('');
       setOdometer(false);
+      setFuelGrade('');
       setStatusFilter('ACTIVE');
       setSelectedId(id);
       await load('ACTIVE', id);
@@ -176,6 +180,16 @@ export function FleetTypeAdmin({ onChanged, ask }: { onChanged: () => void; ask:
               </select>
               <input name="uom" placeholder="Unit (EA)" aria-label="Type unit" data-testid="fa-type-uom" value={uom}
                 onChange={(ev) => setUom(ev.target.value)} />
+              {category !== 'NUMBERED' && (
+                <select name="costing" aria-label="Type costing method" data-testid="fa-type-costing" value={costing}
+                  onChange={(ev) => setCosting(ev.target.value as CostingMethod)}>
+                  {COSTING_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              )}
+              {category === 'STOCKED_CONSUMABLE' && (
+                <input name="fuelGrade" placeholder="Fuel grade (for a fuel)" aria-label="Type fuel grade" data-testid="fa-type-fuel-grade"
+                  value={fuelGrade} onChange={(ev) => setFuelGrade(ev.target.value)} />
+              )}
             </div>
             <fieldset data-testid="fa-type-holders">
               <legend>Who may hold it</legend>
@@ -247,6 +261,8 @@ export function FleetTypeAdmin({ onChanged, ask }: { onChanged: () => void; ask:
             <div><dt>Category</dt><dd data-testid="fa-type-shown-category">{labelFor(selected.category)}</dd></div>
             <div><dt>Unit</dt><dd data-testid="fa-type-shown-uom">{selected.uom}</dd></div>
             <div><dt>Items</dt><dd data-testid="fa-type-shown-items">{selected.itemCount}</dd></div>
+            {selected.category !== 'NUMBERED' && <div><dt>Costing</dt><dd data-testid="fa-type-shown-costing">{selected.costingMethod}</dd></div>}
+            {selected.fuelGrade && <div><dt>Fuel grade</dt><dd data-testid="fa-type-shown-fuel">{selected.fuelGrade}</dd></div>}
             <div><dt>Status</dt><dd><StatusBadge data-testid="fa-type-shown-status" value={selected.active ? 'ACTIVE' : 'INACTIVE'} /></dd></div>
           </dl>
           {manage && (

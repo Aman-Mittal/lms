@@ -96,6 +96,8 @@ tags:
     description: |
       The tenant's own fleet equipment -- tyres, batteries, devices, containers, wagons: asset types, numbered
       items with a unique number, who holds them, an explicit status table and an append-only movement history.
+      Consumables are counted per branch in an append-only quantity ledger valued by receipt layers; fuel issues are
+      valued at dated fuel rates; material groups and models describe the items.
   - name: Compliance
     description: Certificates that have lapsed or are about to.
   - name: Orders

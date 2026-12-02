@@ -24,6 +24,7 @@ import { confirmWording, type PendingConfirm } from '../../../../shared/confirm'
 import {
   FLEET_CATEGORIES, FLEET_MANAGE_PERMISSION, HOLDER_KINDS, HOLDER_LABELS, type FleetCategory, type FleetTypeRow, type HolderKind,
 } from '../../../../shared/fleet-assets';
+import { COSTING_METHODS, type CostingMethod } from '../../../../shared/fleet-stock';
 import { labelFor } from '../../../../shared/format';
 
 interface Refusal {
@@ -62,6 +63,16 @@ function withKind(kinds: HolderKind[], kind: HolderKind, on: boolean): HolderKin
             </select>
             <input name="uom" placeholder="Unit (EA)" aria-label="Type unit" data-testid="fa-type-uom"
                    [value]="uom()" (input)="uom.set($any($event.target).value)" />
+            @if (category() !== 'NUMBERED') {
+              <select name="costing" aria-label="Type costing method" data-testid="fa-type-costing" [value]="costing()"
+                      (change)="costing.set($any($event.target).value)">
+                @for (m of costings; track m) { <option [value]="m" [selected]="m === costing()">{{ m }}</option> }
+              </select>
+            }
+            @if (category() === 'STOCKED_CONSUMABLE') {
+              <input name="fuelGrade" placeholder="Fuel grade (for a fuel)" aria-label="Type fuel grade" data-testid="fa-type-fuel-grade"
+                     [value]="fuelGrade()" (input)="fuelGrade.set($any($event.target).value)" />
+            }
           </div>
           <fieldset data-testid="fa-type-holders">
             <legend>Who may hold it</legend>
@@ -133,6 +144,10 @@ function withKind(kinds: HolderKind[], kind: HolderKind, on: boolean): HolderKin
             <div><dt>Category</dt><dd data-testid="fa-type-shown-category">{{ label(t.category) }}</dd></div>
             <div><dt>Unit</dt><dd data-testid="fa-type-shown-uom">{{ t.uom }}</dd></div>
             <div><dt>Items</dt><dd data-testid="fa-type-shown-items">{{ t.itemCount }}</dd></div>
+            @if (t.category !== 'NUMBERED') {
+              <div><dt>Costing</dt><dd data-testid="fa-type-shown-costing">{{ t.costingMethod }}</dd></div>
+            }
+            @if (t.fuelGrade) { <div><dt>Fuel grade</dt><dd data-testid="fa-type-shown-fuel">{{ t.fuelGrade }}</dd></div> }
             <div><dt>Status</dt><dd><app-status-badge data-testid="fa-type-shown-status" [value]="t.active ? 'ACTIVE' : 'INACTIVE'" /></dd></div>
           </dl>
           @if (can()) {
@@ -180,6 +195,7 @@ export class FleetTypeAdmin implements OnInit {
   readonly confirm = output<PendingConfirm>();
 
   protected readonly categories = FLEET_CATEGORIES;
+  protected readonly costings = COSTING_METHODS;
   protected readonly kinds = HOLDER_KINDS;
   protected readonly holderLabels = HOLDER_LABELS;
   protected readonly withKind = withKind;
@@ -198,6 +214,8 @@ export class FleetTypeAdmin implements OnInit {
   readonly uom = signal('');
   readonly holders = signal<HolderKind[]>(['BRANCH', 'VEHICLE']);
   readonly odometer = signal(false);
+  readonly costing = signal<CostingMethod>('FIFO');
+  readonly fuelGrade = signal('');
   readonly createError = signal<Refusal | null>(null);
 
   readonly selectedId = signal('');
@@ -236,12 +254,13 @@ export class FleetTypeAdmin implements OnInit {
     try {
       const id = await this.gateway.createFleetType({
         code: this.code(), name: this.name(), category: this.category(), uom: this.uom(), allowedHolderKinds: this.holders(),
-        odometerTracked: this.odometer(),
+        odometerTracked: this.odometer(), costingMethod: this.costing(), fuelGrade: this.fuelGrade(),
       });
       this.code.set('');
       this.name.set('');
       this.uom.set('');
       this.odometer.set(false);
+      this.fuelGrade.set('');
       this.statusFilter.set('ACTIVE');
       await this.load();
       this.select(id);

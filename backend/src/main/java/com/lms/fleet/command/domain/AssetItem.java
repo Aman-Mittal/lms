@@ -25,6 +25,7 @@ import java.util.UUID;
  * @param holder        null unless the item is ASSIGNED
  * @param fitOdometerKm the vehicle's odometer when this item was fitted to it, while it is there
  * @param totalKm       the distance run on vehicles it has since come off
+ * @param modelId       the model of its own type it is an instance of, when it carries one
  */
 public record AssetItem(
         UUID id,
@@ -40,5 +41,14 @@ public record AssetItem(
         HolderRef holder,
         Long fitOdometerKm,
         long totalKm,
-        Long version) {
+        Long version,
+        UUID modelId) {
+
+    /** An item with no model. */
+    public AssetItem(UUID id, UUID tenantId, UUID typeId, UUID orgUnitId, String assetNo, String serialNo, String make,
+                     String model, LocalDate purchaseDate, AssetStatus status, HolderRef holder, Long fitOdometerKm,
+                     long totalKm, Long version) {
+        this(id, tenantId, typeId, orgUnitId, assetNo, serialNo, make, model, purchaseDate, status, holder,
+                fitOdometerKm, totalKm, version, null);
+    }
 }

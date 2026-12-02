@@ -36,10 +36,21 @@ public record AssetType(
         boolean odometerTracked,
         boolean systemType,
         boolean active,
-        Long version) {
+        Long version,
+        CostingMethod costingMethod,
+        String fuelGrade) {
 
     public AssetType {
         allowedHolderKinds = allowedHolderKinds == null ? Set.of() : Set.copyOf(allowedHolderKinds);
+        costingMethod = costingMethod == null ? CostingMethod.FIFO : costingMethod;
+    }
+
+    /** A type valued first in, first out and not a fuel. */
+    public AssetType(UUID id, UUID tenantId, String code, String name, AssetCategory category, String uom,
+                     Set<HolderKind> allowedHolderKinds, boolean odometerTracked, boolean systemType, boolean active,
+                     Long version) {
+        this(id, tenantId, code, name, category, uom, allowedHolderKinds, odometerTracked, systemType, active, version,
+                CostingMethod.FIFO, null);
     }
 
     /** Cleans and checks a type's particulars; the one place the rules about them are written. */
@@ -62,6 +73,34 @@ public record AssetType(
         String unit = uom == null || uom.isBlank() ? "EA" : uom.strip().toUpperCase(java.util.Locale.ROOT);
         return new AssetType(UUID.randomUUID(), tenantId, code.strip().toUpperCase(java.util.Locale.ROOT), name.strip(),
                 category, unit, holders, odometerTracked, systemType, true, null);
+    }
+
+    /** As {@link #draft(UUID, String, String, AssetCategory, String, Set, boolean, boolean)}, with how it is valued and its fuel grade. */
+    public static AssetType draft(UUID tenantId, String code, String name, AssetCategory category, String uom,
+                                  Set<HolderKind> holders, boolean odometerTracked, boolean systemType,
+                                  CostingMethod costingMethod, String fuelGrade) {
+        AssetType base = draft(tenantId, code, name, category, uom, holders, odometerTracked, systemType);
+        String grade = fuelGrade == null || fuelGrade.isBlank() ? null : fuelGrade.strip().toUpperCase(java.util.Locale.ROOT);
+        if (grade != null && category != AssetCategory.STOCKED_CONSUMABLE) {
+            throw new BusinessRuleViolationException("fuel-grade-needs-consumable",
+                    "Only a stocked consumable can be a fuel; " + base.code() + " is " + category);
+        }
+        return new AssetType(base.id(), base.tenantId(), base.code(), base.name(), base.category(), base.uom(),
+                base.allowedHolderKinds(), base.odometerTracked(), base.systemType(), true, null, costingMethod, grade);
+    }
+
+    /** Whether this type is counted in quantity at a branch rather than item by item. */
+    public boolean quantityKept() {
+        return category != AssetCategory.NUMBERED;
+    }
+
+    /** Stock is kept only for the types counted in quantity. */
+    public AssetType requireQuantityKept() {
+        if (!quantityKept()) {
+            throw new BusinessRuleViolationException("asset-type-not-stocked",
+                    "Type " + code + " is NUMBERED; its items are tracked one by one, not by quantity");
+        }
+        return this;
     }
 
     /** Items exist only for a numbered type; the other categories are kept by a later wave. */

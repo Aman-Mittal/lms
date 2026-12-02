@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import com.lms.fleet.command.domain.AssetCategory;
 import com.lms.fleet.command.domain.AssetType;
+import com.lms.fleet.command.domain.CostingMethod;
 import com.lms.fleet.command.domain.HolderKind;
 import com.lms.shared.audit.AuditTrail;
 import com.lms.shared.config.Json;
@@ -47,8 +48,18 @@ public class AssetTypeService {
     @PreAuthorize("hasAuthority('FLEET_ASSET_MANAGE')")
     public UUID create(String code, String name, AssetCategory category, String uom, Set<HolderKind> holders,
                        boolean odometerTracked) {
+        return create(code, name, category, uom, holders, odometerTracked, null, null);
+    }
+
+    /**
+     * As above, with how a consumable is valued (first in first out unless said otherwise) and, for a fuel, its grade.
+     */
+    @Transactional
+    @PreAuthorize("hasAuthority('FLEET_ASSET_MANAGE')")
+    public UUID create(String code, String name, AssetCategory category, String uom, Set<HolderKind> holders,
+                       boolean odometerTracked, CostingMethod costingMethod, String fuelGrade) {
         AssetType type = AssetType.draft(TenantContext.requireTenantId(), code, name, category, uom, holders,
-                odometerTracked, false);
+                odometerTracked, false, costingMethod, fuelGrade);
         assets.insertType(type);
         audit.recordAtomically("FLEET_ASSET_TYPE_CREATED", "FLEET_ASSET_TYPE", type.id(), null, snapshot(type, null));
         return type.id();
@@ -64,11 +75,41 @@ public class AssetTypeService {
     public void edit(UUID id, long expectedVersion, String name, String uom, Set<HolderKind> holders,
                      boolean odometerTracked) {
         AssetType before = load(id, expectedVersion);
+        edit(before, name, uom, holders, odometerTracked, before.costingMethod(), before.fuelGrade());
+    }
+
+    /**
+     * As above, with the costing method and fuel grade (left as they are when absent), which freeze like the unit once the type has stock
+     * movements ({@code costing-frozen}).
+     */
+    @Transactional
+    @PreAuthorize("hasAuthority('FLEET_ASSET_MANAGE')")
+    public void edit(UUID id, long expectedVersion, String name, String uom, Set<HolderKind> holders,
+                     boolean odometerTracked, CostingMethod costingMethod, String fuelGrade) {
+        AssetType before = load(id, expectedVersion);
+        // Absent means unchanged; a blank fuel grade switches the fuel designation off.
+        edit(before, name, uom, holders, odometerTracked, costingMethod == null ? before.costingMethod() : costingMethod,
+                fuelGrade == null ? before.fuelGrade() : fuelGrade);
+    }
+
+    private void edit(AssetType before, String name, String uom, Set<HolderKind> holders, boolean odometerTracked,
+                      CostingMethod costingMethod, String fuelGrade) {
+        UUID id = before.id();
         AssetType wanted = AssetType.draft(before.tenantId(), before.code(), name, before.category(), uom, holders,
-                odometerTracked, before.systemType());
+                odometerTracked, before.systemType(), costingMethod, fuelGrade);
         AssetType edited = new AssetType(before.id(), before.tenantId(), before.code(), wanted.name(),
                 before.category(), wanted.uom(), wanted.allowedHolderKinds(), wanted.odometerTracked(),
-                before.systemType(), before.active(), before.version());
+                before.systemType(), before.active(), before.version(), wanted.costingMethod(), wanted.fuelGrade());
+        if ((edited.costingMethod() != before.costingMethod()
+                || !java.util.Objects.equals(edited.fuelGrade(), before.fuelGrade()))
+                && assets.stockMovementCount(id) > 0) {
+            throw new BusinessRuleViolationException("costing-frozen",
+                    "Type " + before.code() + " has stock movements; its costing method and fuel grade can no longer change");
+        }
+        if (!edited.uom().equals(before.uom()) && assets.stockMovementCount(id) > 0) {
+            throw new BusinessRuleViolationException("uom-frozen",
+                    "Type " + before.code() + " has stock movements; its unit can no longer change");
+        }
         long items = assets.itemCount(id);
         if (items > 0 && (!edited.uom().equals(before.uom()) || edited.odometerTracked() != before.odometerTracked())) {
             throw new BusinessRuleViolationException("uom-frozen",
@@ -129,7 +170,7 @@ public class AssetTypeService {
 
     private static AssetType withActive(AssetType t, boolean active) {
         return new AssetType(t.id(), t.tenantId(), t.code(), t.name(), t.category(), t.uom(), t.allowedHolderKinds(),
-                t.odometerTracked(), t.systemType(), active, t.version());
+                t.odometerTracked(), t.systemType(), active, t.version(), t.costingMethod(), t.fuelGrade());
     }
 
     private static void requireReason(String reason) {
@@ -142,6 +183,7 @@ public class AssetTypeService {
         return Json.object("code", t.code(), "name", t.name(), "category", t.category().name(), "uom", t.uom(),
                 "holders", t.allowedHolderKinds().stream().map(Enum::name).sorted().toList().toString(),
                 "odometerTracked", String.valueOf(t.odometerTracked()), "active", String.valueOf(t.active()),
+                "costingMethod", t.costingMethod().name(), "fuelGrade", t.fuelGrade(),
                 "reason", reason);
     }
 }

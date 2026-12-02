@@ -38,6 +38,10 @@ import type {
   FleetMovementPage, FleetTypeDraft, FleetTypeEdit, FleetTypeRow, HolderChoice,
 } from '../../../shared/fleet-assets';
 import type {
+  FuelRateDraft, FuelRateFilter, FuelRateRow, MaterialGroupRow, ModelDraft, ModelEdit, ModelRow, StockBalanceRow, StockDraft,
+  StockMovementFilter, StockMovementRow, StockPage, StockResult, VehicleIssueRow,
+} from '../../../shared/fleet-stock';
+import type {
   ApprovalPolicyDraft, ApprovalPolicyRow, CorridorDraft, CorridorRow, EwayRecordDraft, LineCancellationView,
   OrderCloseSettingsView, SeriesRevisionDraft, SeriesRevisionState,
 } from './smallOpsTypes';
@@ -1168,6 +1172,29 @@ export interface LmsGateway {
   fleetAssetHistory(id: string, cursor?: string): Promise<FleetMovementPage>;
   /** Assigns each item on its own; the answer says which went through. */
   bulkAssignFleetAssets(items: FleetBulkItem[], reason: string): Promise<FleetBulkOutcome[]>;
+
+  // ------------------------------------------------ fleet stock, fuel rates, groups and models (shared/fleet-stock.ts)
+  /** Stock on hand per branch and consumable type, by type then branch; `cursor` is the `nextCursor` of the page before. */
+  fleetStockBalances(branchId: string, typeId: string, cursor?: string): Promise<StockPage<StockBalanceRow>>;
+  /** The quantity ledger newest first, narrowed by type, branch, kind, holder and an inclusive range of dates. */
+  fleetStockMovements(filter: StockMovementFilter, cursor?: string): Promise<StockPage<StockMovementRow>>;
+  /** What each vehicle drew from stock over a range, net of returns, with fuel quantity and cost. */
+  fleetVehicleIssues(from: string, to: string, cursor?: string): Promise<StockPage<VehicleIssueRow>>;
+  /** Receives, issues, returns, transfers, adjusts or writes off stock; the answer says what the movement was worth. */
+  fleetStockAct(draft: StockDraft): Promise<StockResult>;
+  fleetFuelRates(filter: FuelRateFilter, cursor?: string): Promise<StockPage<FuelRateRow>>;
+  /** Adds a rate; one open-ended and earlier is closed the day before, in the same transaction. Needs FLEET_FUEL_RATE_MANAGE. */
+  createFleetFuelRate(draft: FuelRateDraft): Promise<string>;
+  /** The rate that holds on a day (today when `on` is blank), or null when none does. */
+  fleetApplicableRate(orgUnitId: string, fuelGrade: string, storageLocation: string, on: string): Promise<FuelRateRow | null>;
+  fleetGroups(status: string, q: string): Promise<MaterialGroupRow[]>;
+  createFleetGroup(code: string, name: string): Promise<string>;
+  updateFleetGroup(id: string, version: number, name: string): Promise<void>;
+  setFleetGroupActive(id: string, version: number, active: boolean, reason: string): Promise<void>;
+  fleetModels(typeId: string, groupId: string, status: string, q: string): Promise<ModelRow[]>;
+  createFleetModel(draft: ModelDraft): Promise<string>;
+  updateFleetModel(id: string, version: number, edit: ModelEdit): Promise<void>;
+  setFleetModelActive(id: string, version: number, active: boolean, reason: string): Promise<void>;
 
   // ---------------------------------------------------------------- user and role administration (user-admin-types.ts)
   /** Users in the caller's subtree whose name or login id contains `q`, optionally of one status. */

@@ -19,8 +19,8 @@ package com.lms.fleet.command.domain;
 public enum AssetCategory {
     /** Each item carries its own number: a tyre, a battery, a container. */
     NUMBERED,
-    /** Counted in quantity and used up: lubricant, spares. Kept by a later wave. */
+    /** Counted in quantity at a branch and used up: lubricant, spares, fuel. Kept in the quantity ledger. */
     STOCKED_CONSUMABLE,
-    /** Issued and not used up, not numbered: a tarpaulin, a rope. Kept by a later wave. */
+    /** Issued and not used up, not numbered: a tarpaulin, a rope. Kept in the quantity ledger. */
     NON_CONSUMABLE
 }

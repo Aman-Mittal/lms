@@ -39,6 +39,7 @@ import { clientBillingFormVerbs } from './gatewayClientBillingForms';
 import { consignmentBulkVerbs } from './gatewayConsignmentBulk';
 import { userAdminVerbs } from './gatewayUserAdmin';
 import { fleetVerbs } from './gatewayFleet';
+import { fleetStockVerbs } from './gatewayFleetStock';
 import { moneyVerbs, numberingVerbs } from './gatewayMoney';
 import { networkVerbs } from './gatewayNetwork';
 import { orderVerbs } from './gatewayOrders';
@@ -169,6 +170,7 @@ export function createGeneratedGateway(getToken: () => string | null): LmsGatewa
     ...consignmentBulkVerbs(config),
     ...userAdminVerbs(config),
     ...fleetVerbs(config),
+    ...fleetStockVerbs(config),
     ...clientBillingVerbs(deps),
     ...masterDataVerbs(deps),
     ...configVerbs(config, deps),

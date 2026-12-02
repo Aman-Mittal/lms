@@ -25,6 +25,7 @@ import {
   needsConfirmation, statusActionLabel, statusConsequence, statusTargets, type AssetStatus, type FleetAssetRow, type FleetMovementRow,
   type FleetTypeRow, type HolderKind,
 } from '../../../shared/fleet-assets';
+import type { ModelRow } from '../../../shared/fleet-stock';
 import { formatDateTime, labelFor } from '../../../shared/format';
 
 /** What the desk is told when an action did not go through. */
@@ -50,6 +51,8 @@ function odometerText(m: FleetMovementRow): string {
 interface PanelProps {
   asset: FleetAssetRow;
   types: FleetTypeRow[];
+  /** The models known to the desk; the ones of the asset's own type are offered. */
+  models: ModelRow[];
   canManage: boolean;
   onDone: (message: string) => void;
   onRefused: (refusal: FleetRefusal) => void;
@@ -63,7 +66,7 @@ interface PanelProps {
  * what happened to the desk (onDone, onRefused, onChanged) rather than showing it, so a message outlives this panel when the
  * register reloads. Losing, scrapping or selling asks for confirmation through the desk's confirm dialog.
  */
-export function FleetAssetPanel({ asset: a, types, canManage, onDone, onRefused, onChanged, ask }: PanelProps) {
+export function FleetAssetPanel({ asset: a, types, models, canManage, onDone, onRefused, onChanged, ask }: PanelProps) {
   const { gateway } = useSession();
   const kinds: HolderKind[] = holderKindsFor(types.find((t) => t.id === a.typeId)?.allowedHolderKinds);
   const targets = statusTargets(a.status);
@@ -73,6 +76,7 @@ export function FleetAssetPanel({ asset: a, types, canManage, onDone, onRefused,
   const [make, setMake] = useState(a.make);
   const [model, setModel] = useState(a.model);
   const [purchased, setPurchased] = useState(a.purchaseDate);
+  const [modelId, setModelId] = useState(a.modelId);
   const [assignKind, setAssignKind] = useState<HolderKind>(firstKind);
   const [assignHolder, setAssignHolder] = useState('');
   const [assignOdometer, setAssignOdometer] = useState('');
@@ -96,6 +100,7 @@ export function FleetAssetPanel({ asset: a, types, canManage, onDone, onRefused,
     setMake(a.make);
     setModel(a.model);
     setPurchased(a.purchaseDate);
+    setModelId(a.modelId);
     setTarget((t) => (statusTargets(a.status).includes(t) ? t : statusTargets(a.status)[0] ?? 'DAMAGED'));
     setAssignKind((k) => (kinds.includes(k) ? k : firstKind));
     setTransferKind((k) => (kinds.includes(k) ? k : firstKind));
@@ -170,7 +175,7 @@ export function FleetAssetPanel({ asset: a, types, canManage, onDone, onRefused,
         <>
           <form data-testid="fa-edit-form" onSubmit={(ev) => {
             ev.preventDefault();
-            void act(() => gateway.updateFleetAsset(a.id, a.version, { serialNo: serial, make, model, purchaseDate: purchased }),
+            void act(() => gateway.updateFleetAsset(a.id, a.version, { serialNo: serial, make, model, purchaseDate: purchased, modelId }),
               'The details are saved.', () => undefined);
           }}>
             <h3>Details</h3>
@@ -181,6 +186,12 @@ export function FleetAssetPanel({ asset: a, types, canManage, onDone, onRefused,
                 onChange={(ev) => setMake(ev.target.value)} />
               <input name="model" placeholder="Model" aria-label="Edit model" data-testid="fa-edit-model" value={model}
                 onChange={(ev) => setModel(ev.target.value)} />
+              <select name="modelId" aria-label="Edit catalogue model" data-testid="fa-edit-model-id" value={modelId}
+                onChange={(ev) => setModelId(ev.target.value)}>
+                <option value="">No catalogue model</option>
+                {models.filter((m) => m.typeId === a.typeId && (m.active || m.id === a.modelId))
+                  .map((m) => <option key={m.id} value={m.id}>{m.code}</option>)}
+              </select>
               <input name="purchase" type="date" aria-label="Edit purchase date" data-testid="fa-edit-purchase-date"
                 value={purchased} onChange={(ev) => setPurchased(ev.target.value)} />
             </div>

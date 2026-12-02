@@ -31,6 +31,14 @@
  * The status moves along an explicit transition table; scrapped and sold are final;
  * nothing is ever deleted.
  *
+ * <p>Consumables are counted, not numbered. {@code fleet_stock_movement} is a second append-only ledger, of
+ * quantities held at a branch: receipts, issues to a vehicle or driver, returns, transfers, adjustments and
+ * write-offs. The balance per branch and type is derived by a trigger and can never go negative; what a unit
+ * cost comes from receipt layers, first in first out or last in first out as the type says, and fuel issued to a
+ * vehicle is valued at the fuel rate that holds on the day. Fuel rates are dated rows, never edited: a change
+ * closes the old range and adds a new one, and ranges for one key cannot overlap. Material groups and models
+ * (a tyre size and ply, a battery capacity) describe the items and types.
+ *
  * <p>Vehicles, drivers, trips and organisational units are other contexts' records,
  * named by id. They are confirmed to exist for the caller's tenant by a read under
  * row-level security, so another tenant's id is refused as not found. Access policies

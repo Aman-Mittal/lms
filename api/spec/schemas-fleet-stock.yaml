@@ -1,0 +1,343 @@
+# Copyright 2026 Aman Mittal
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+FleetStockMovementKind:
+  type: string
+  enum: [RECEIPT, ISSUE, RETURN, TRANSFER, ADJUST, WRITE_OFF]
+
+FleetCostingMethod:
+  type: string
+  enum: [FIFO, LIFO]
+  description: How the cost of a unit issued from stock is worked out from the receipt layers.
+
+FleetModelProfile:
+  type: string
+  enum: [NONE, TYRE, BATTERY]
+  description: Which attributes a model carries.
+
+FleetStockResult:
+  type: object
+  description: What a stock movement was worth.
+  properties:
+    id: { type: string, format: uuid }
+    unitCost: { type: number }
+    totalCost: { type: number }
+    costBasis:
+      type: string
+      enum: [INPUT, LAYERS, RATE]
+      description: Stated, worked out from the receipt layers, or (fuel) the fuel rate.
+  required: [id, unitCost, totalCost, costBasis]
+
+FleetStockBalance:
+  type: object
+  description: What a branch holds of a consumable type.
+  properties:
+    id: { type: string, format: uuid }
+    branchId: { type: string, format: uuid }
+    branchName: { type: string }
+    typeId: { type: string, format: uuid }
+    typeCode: { type: string }
+    typeName: { type: string }
+    uom: { type: string }
+    category: { type: string }
+    costingMethod: { $ref: "#/components/schemas/FleetCostingMethod" }
+    fuelGrade: { type: string }
+    onHand: { type: number }
+    value: { type: number, description: Worth of what is on hand, by the receipt layers still in it. }
+  required: [id, branchId, branchName, typeId, typeCode, typeName, uom, category, costingMethod, onHand, value]
+
+FleetStockBalanceSlice:
+  type: object
+  description: One page, by type code then branch name. No total and no page number.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetStockBalance" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+FleetStockMovement:
+  type: object
+  description: One row of the quantity ledger. The quantity is signed.
+  properties:
+    id: { type: string, format: uuid }
+    typeId: { type: string, format: uuid }
+    typeCode: { type: string }
+    typeName: { type: string }
+    uom: { type: string }
+    branchId: { type: string, format: uuid }
+    branchName: { type: string }
+    movementType: { $ref: "#/components/schemas/FleetStockMovementKind" }
+    quantity: { type: number }
+    unitCost: { type: number }
+    totalCost: { type: number }
+    costBasis: { type: string, enum: [INPUT, LAYERS, RATE] }
+    holderKind: { type: string, enum: [VEHICLE, DRIVER] }
+    holderId: { type: string, format: uuid }
+    holderLabel: { type: string }
+    counterpartBranchId: { type: string, format: uuid, description: The other branch of a transfer. }
+    counterpartBranchName: { type: string }
+    fuelRateId: { type: string, format: uuid }
+    storageLocation: { type: string }
+    reasonCode: { type: string }
+    reason: { type: string }
+    occurredOn: { type: string, format: date, description: The business date. }
+    actor: { type: string }
+    occurredAt: { type: string, format: date-time }
+  required: [id, typeId, typeCode, typeName, uom, branchId, branchName, movementType, quantity, occurredOn, actor, occurredAt]
+
+FleetStockMovementSlice:
+  type: object
+  description: One page, newest first. No total and no page number.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetStockMovement" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+FleetVehicleIssue:
+  type: object
+  description: What one vehicle drew from stock over a range, net of returns.
+  properties:
+    vehicleId: { type: string, format: uuid }
+    registrationNo: { type: string }
+    issueCount: { type: integer, format: int64 }
+    fuelQuantity: { type: number }
+    fuelCost: { type: number }
+    otherCost: { type: number }
+    totalCost: { type: number }
+  required: [vehicleId, registrationNo, issueCount, fuelQuantity, fuelCost, otherCost, totalCost]
+
+FleetVehicleIssueSlice:
+  type: object
+  description: One page, by registration number.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetVehicleIssue" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+FleetStockReceiptRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    branchId: { type: string, format: uuid }
+    quantity: { type: number, description: Above zero; three decimal places at most. }
+    unitCost: { type: number, minimum: 0, description: Four decimal places at most. }
+    receiptDate: { type: string, format: date, description: Defaults to today (UTC). }
+    reason: { type: string, maxLength: 500 }
+  required: [typeId, branchId, quantity, unitCost]
+
+FleetStockIssueRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    branchId: { type: string, format: uuid }
+    holderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    holderId: { type: string, format: uuid }
+    quantity: { type: number }
+    issueDate: { type: string, format: date, description: Defaults to today (UTC). A fuel issue is valued at the rate that holds on this date. }
+    storageLocation: { type: string, maxLength: 120, description: The tank or pump a fuel issue is drawn from; its own rate applies when it has one. }
+    reason: { type: string, maxLength: 500 }
+  required: [typeId, branchId, holderKind, holderId, quantity]
+
+FleetStockReturnRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    branchId: { type: string, format: uuid }
+    holderKind: { $ref: "#/components/schemas/FleetHolderKind" }
+    holderId: { type: string, format: uuid }
+    quantity: { type: number }
+    unitCost: { type: number, minimum: 0, description: Defaults to the cost the stock went out at. }
+    returnDate: { type: string, format: date }
+    reason: { type: string, maxLength: 500 }
+  required: [typeId, branchId, holderKind, holderId, quantity]
+
+FleetStockTransferRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    fromBranchId: { type: string, format: uuid }
+    toBranchId: { type: string, format: uuid }
+    quantity: { type: number }
+    transferDate: { type: string, format: date }
+    reason: { type: string, maxLength: 500 }
+  required: [typeId, fromBranchId, toBranchId, quantity]
+
+FleetStockAdjustmentRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    branchId: { type: string, format: uuid }
+    quantity: { type: number, description: Signed; not zero. }
+    reasonCode: { type: string, enum: [LOST, SHORTAGE, FOUND, COUNT_CORRECTION, OTHER], description: Defaults to OTHER. }
+    unitCost: { type: number, minimum: 0, description: Needed when the quantity is positive. }
+    adjustDate: { type: string, format: date }
+    reason: { type: string, maxLength: 500, description: Required. }
+  required: [typeId, branchId, quantity]
+
+FleetStockWriteOffRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    branchId: { type: string, format: uuid }
+    quantity: { type: number, description: Above zero; the amount to take out. }
+    reasonCode: { type: string, enum: [DAMAGED, EXPIRED, OBSOLETE, OTHER], description: Defaults to OTHER. }
+    writeOffDate: { type: string, format: date }
+    reason: { type: string, maxLength: 500, description: Required. }
+  required: [typeId, branchId, quantity]
+
+FleetFuelRate:
+  type: object
+  description: A fuel price for a branch and grade over an inclusive range of dates. Never edited.
+  properties:
+    id: { type: string, format: uuid }
+    orgUnitId: { type: string, format: uuid }
+    orgUnitName: { type: string }
+    storageLocation: { type: string, description: Absent for a rate covering the whole branch. }
+    fuelGrade: { type: string }
+    pricePerUnit: { type: number }
+    effectiveFrom: { type: string, format: date }
+    effectiveTo: { type: string, format: date, description: Absent while the rate is open-ended. }
+    note: { type: string }
+    actor: { type: string }
+    createdAt: { type: string, format: date-time }
+  required: [id, orgUnitId, orgUnitName, fuelGrade, pricePerUnit, effectiveFrom, actor, createdAt]
+
+FleetFuelRateSlice:
+  type: object
+  description: One page, newest first.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetFuelRate" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+CreateFleetFuelRateRequest:
+  type: object
+  properties:
+    orgUnitId: { type: string, format: uuid }
+    storageLocation: { type: string, maxLength: 120, description: A tank or pump at the branch; absent for the whole branch. }
+    fuelGrade: { type: string, minLength: 1, maxLength: 40 }
+    pricePerUnit: { type: number, description: Above zero; four decimal places at most. }
+    effectiveFrom: { type: string, format: date }
+    effectiveTo: { type: string, format: date, description: Inclusive; absent for an open-ended rate. }
+    note: { type: string, maxLength: 500 }
+  required: [orgUnitId, fuelGrade, pricePerUnit, effectiveFrom]
+
+FleetMaterialGroup:
+  type: object
+  description: A family of materials.
+  properties:
+    id: { type: string, format: uuid }
+    code: { type: string }
+    name: { type: string }
+    active: { type: boolean }
+    modelCount: { type: integer, format: int64 }
+    version: { type: integer, format: int64, description: Send as `If-Match` when editing or switching off or on. }
+  required: [id, code, name, active, modelCount]
+
+FleetMaterialGroupSlice:
+  type: object
+  description: One page, by code.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetMaterialGroup" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+CreateFleetMaterialGroupRequest:
+  type: object
+  properties:
+    code: { type: string, minLength: 1, maxLength: 40 }
+    name: { type: string, minLength: 1, maxLength: 120 }
+  required: [code, name]
+
+EditFleetMaterialGroupRequest:
+  type: object
+  properties:
+    name: { type: string, minLength: 1, maxLength: 120 }
+  required: [name]
+
+FleetAssetModel:
+  type: object
+  description: A model of one asset type, with the attributes its profile carries.
+  properties:
+    id: { type: string, format: uuid }
+    typeId: { type: string, format: uuid }
+    typeCode: { type: string }
+    typeName: { type: string }
+    groupId: { type: string, format: uuid }
+    groupCode: { type: string }
+    groupName: { type: string }
+    code: { type: string }
+    name: { type: string }
+    attributeProfile: { $ref: "#/components/schemas/FleetModelProfile" }
+    tyreSize: { type: string }
+    plyRating: { type: integer }
+    tubeless: { type: boolean }
+    capacityAh: { type: number }
+    voltage: { type: number }
+    active: { type: boolean }
+    itemCount: { type: integer, format: int64 }
+    version: { type: integer, format: int64, description: Send as `If-Match` when editing or switching off or on. }
+  required: [id, typeId, typeCode, typeName, code, name, attributeProfile, active, itemCount]
+
+FleetAssetModelSlice:
+  type: object
+  description: One page, by type code then model code.
+  properties:
+    items:
+      type: array
+      items: { $ref: "#/components/schemas/FleetAssetModel" }
+    nextCursor: { type: string, description: Pass as `cursor` for the next page. Null on the last. }
+    hasMore: { type: boolean }
+  required: [items, hasMore]
+
+CreateFleetAssetModelRequest:
+  type: object
+  properties:
+    typeId: { type: string, format: uuid }
+    groupId: { type: string, format: uuid }
+    code: { type: string, minLength: 1, maxLength: 60 }
+    name: { type: string, minLength: 1, maxLength: 120 }
+    attributeProfile: { $ref: "#/components/schemas/FleetModelProfile" }
+    tyreSize: { type: string, maxLength: 40 }
+    plyRating: { type: integer }
+    tubeless: { type: boolean }
+    capacityAh: { type: number }
+    voltage: { type: number }
+  required: [typeId, code, name]
+
+EditFleetAssetModelRequest:
+  type: object
+  properties:
+    groupId: { type: string, format: uuid }
+    name: { type: string, minLength: 1, maxLength: 120 }
+    tyreSize: { type: string, maxLength: 40 }
+    plyRating: { type: integer }
+    tubeless: { type: boolean }
+    capacityAh: { type: number }
+    voltage: { type: number }
+  required: [name]

@@ -1,0 +1,667 @@
+# Copyright 2026 Aman Mittal
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+/api/v1/fleet/stock/balances:
+  get:
+    tags: [Fleet assets]
+    operationId: listFleetStockBalances
+    summary: Stock on hand per branch and type
+    description: |
+      Requires `FLEET_ASSET_READ`. Each row is what a branch (an organisational unit) holds of one consumable type, with its value by the receipt layers still in it. Narrow by `branchId` or `typeId`.
+
+    parameters:
+      - name: branchId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: typeId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/cursor"
+      - $ref: "#/components/parameters/limit"
+    responses:
+      "200":
+        description: One page.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockBalanceSlice" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+
+/api/v1/fleet/stock/movements:
+  get:
+    tags: [Fleet assets]
+    operationId: listFleetStockMovements
+    summary: The quantity ledger, newest first
+    description: |
+      Requires `FLEET_ASSET_READ`. Narrow by `typeId`, `branchId`, `kind`, a holder (`holderKind` VEHICLE or DRIVER, and a particular `holderId`), and an inclusive range of business dates `from` and `to`. The quantity is signed: what the movement did to the branch's balance.
+
+    parameters:
+      - name: typeId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: branchId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: kind
+        in: query
+        required: false
+        schema: { $ref: "#/components/schemas/FleetStockMovementKind" }
+      - name: holderKind
+        in: query
+        required: false
+        schema: { type: string, enum: [VEHICLE, DRIVER] }
+      - name: holderId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: from
+        in: query
+        required: false
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: false
+        schema: { type: string, format: date }
+      - $ref: "#/components/parameters/cursor"
+      - $ref: "#/components/parameters/limit"
+    responses:
+      "200":
+        description: One page.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockMovementSlice" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+
+/api/v1/fleet/stock/vehicle-issues:
+  get:
+    tags: [Fleet assets]
+    operationId: listFleetVehicleIssues
+    summary: What each vehicle drew from stock over a range
+    description: |
+      Requires `FLEET_ASSET_READ`. Per vehicle, net of returns, over an inclusive range of business dates (either end may be left open): how many issues, the fuel by quantity and cost, and the cost of everything else.
+
+    parameters:
+      - name: from
+        in: query
+        required: false
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: false
+        schema: { type: string, format: date }
+      - name: vehicleId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: typeId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/cursor"
+      - $ref: "#/components/parameters/limit"
+    responses:
+      "200":
+        description: One page.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetVehicleIssueSlice" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+
+/api/v1/fleet/stock/receipts:
+  post:
+    tags: [Fleet assets]
+    operationId: receiveFleetStock
+    summary: Receive stock at a branch
+    description: |
+      Requires `FLEET_ASSET_MANAGE`, and a branch in the caller's subtree (policy `fleet-stock-write-org-subtree`). Opens a receipt layer at the unit cost. 409 `quantity-invalid`, `quantity-scale` (three decimals at most), `unit-cost-invalid`, `asset-type-not-stocked` for a numbered type, `asset-type-inactive`.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FleetStockReceiptRequest" }
+    responses:
+      "201":
+        description: Recorded. The id of the movement, what a unit cost and the total.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockResult" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/stock/issues:
+  post:
+    tags: [Fleet assets]
+    operationId: issueFleetStock
+    summary: Issue stock to a vehicle or driver
+    description: |
+      Requires `FLEET_ASSET_MANAGE`; the branch and the holder must be in the caller's subtree. Valued from the receipt layers (first in first out or last in first out as the type says); a fuel type is valued at the fuel rate that holds on the issue date, and refused with 409 `fuel-rate-missing` when none does. 409 `insufficient-stock`, `stock-holder-invalid` (a vehicle or a driver only), `holder-kind-not-allowed`, `fuel-needs-vehicle`.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FleetStockIssueRequest" }
+    responses:
+      "201":
+        description: Recorded. The id of the movement, what a unit cost and the total.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockResult" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/stock/returns:
+  post:
+    tags: [Fleet assets]
+    operationId: returnFleetStock
+    summary: Take stock back from a vehicle or driver
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. No more than the holder holds (409 `return-exceeds-issued`); comes back at the cost it went out at unless `unitCost` is given.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FleetStockReturnRequest" }
+    responses:
+      "201":
+        description: Recorded. The id of the movement, what a unit cost and the total.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockResult" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/stock/transfers:
+  post:
+    tags: [Fleet assets]
+    operationId: transferFleetStock
+    summary: Move stock between two branches
+    description: |
+      Requires `FLEET_ASSET_MANAGE`; both branches must be in the caller's subtree. Two ledger rows with one reference; the layers drawn at the source are reopened at the destination at the costs they carried. 409 `transfer-same-branch`, `insufficient-stock`.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FleetStockTransferRequest" }
+    responses:
+      "201":
+        description: Recorded. The id of the movement, what a unit cost and the total.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockResult" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/stock/adjustments:
+  post:
+    tags: [Fleet assets]
+    operationId: adjustFleetStock
+    summary: Correct the quantity at a branch, with a reason
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. A signed quantity. `reasonCode` LOST and SHORTAGE take stock away, FOUND puts it back (409 `adjustment-direction` otherwise), COUNT_CORRECTION and OTHER go either way. A reason is required (409 `reason-required`); stock put on needs `unitCost` (409 `unit-cost-required`).
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FleetStockAdjustmentRequest" }
+    responses:
+      "201":
+        description: Recorded. The id of the movement, what a unit cost and the total.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockResult" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/stock/write-offs:
+  post:
+    tags: [Fleet assets]
+    operationId: writeOffFleetStock
+    summary: Write stock off, with a reason
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. Takes stock out at what it cost. `reasonCode` DAMAGED, EXPIRED, OBSOLETE or OTHER (409 `reason-code-invalid`); a reason is required.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FleetStockWriteOffRequest" }
+    responses:
+      "201":
+        description: Recorded. The id of the movement, what a unit cost and the total.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetStockResult" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/fuel-rates:
+  get:
+    tags: [Fleet assets]
+    operationId: listFleetFuelRates
+    summary: Fuel rates, newest first
+    description: |
+      Requires `FLEET_ASSET_READ`. Narrow by `orgUnitId`, `fuelGrade`, and with `on` only the rates that hold on that day.
+
+    parameters:
+      - name: orgUnitId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: fuelGrade
+        in: query
+        required: false
+        schema: { type: string }
+      - name: "on"
+        in: query
+        required: false
+        schema: { type: string, format: date }
+      - $ref: "#/components/parameters/cursor"
+      - $ref: "#/components/parameters/limit"
+    responses:
+      "200":
+        description: One page.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetFuelRateSlice" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+  post:
+    tags: [Fleet assets]
+    operationId: createFleetFuelRate
+    summary: Add a fuel rate
+    description: |
+      Requires `FLEET_FUEL_RATE_MANAGE`, and a branch in the caller's subtree. A rate is for a branch, optionally one storage location of it, and a fuel grade, effective from a date to a date (both inclusive; no end date means open). Rates for one key never overlap. When a rate of the key is open-ended and began earlier, it is closed the day before this one begins, in the same transaction; any other overlap is 409 `fuel-rate-overlap`. Rates are never edited.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CreateFleetFuelRateRequest" }
+    responses:
+      "201": { $ref: "#/components/responses/Created" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/fuel-rates/applicable:
+  get:
+    tags: [Fleet assets]
+    operationId: getApplicableFleetFuelRate
+    summary: The fuel rate that holds on a day
+    description: |
+      Requires `FLEET_ASSET_READ`. The rate of the storage location when it has one that holds, otherwise the branch's.
+      `on` defaults to today (UTC). 404 when no rate holds.
+    parameters:
+      - name: orgUnitId
+        in: query
+        required: true
+        schema: { type: string, format: uuid }
+      - name: fuelGrade
+        in: query
+        required: true
+        schema: { type: string }
+      - name: storageLocation
+        in: query
+        required: false
+        schema: { type: string }
+      - name: "on"
+        in: query
+        required: false
+        schema: { type: string, format: date }
+    responses:
+      "200":
+        description: The rate.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetFuelRate" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+
+/api/v1/fleet/material-groups:
+  get:
+    tags: [Fleet assets]
+    operationId: listFleetMaterialGroups
+    summary: Material groups by code
+    description: |
+      Requires `FLEET_ASSET_READ`. The active groups unless `status` says otherwise; `q` matches the code or name.
+
+    parameters:
+      - $ref: "#/components/parameters/activeStatus"
+      - $ref: "#/components/parameters/q"
+      - $ref: "#/components/parameters/cursor"
+      - $ref: "#/components/parameters/limit"
+    responses:
+      "200":
+        description: One page.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetMaterialGroupSlice" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+  post:
+    tags: [Fleet assets]
+    operationId: createFleetMaterialGroup
+    summary: Add a material group
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. 409 `material-group-code-taken`.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CreateFleetMaterialGroupRequest" }
+    responses:
+      "201": { $ref: "#/components/responses/Created" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/material-groups/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identifier of the material group.
+  get:
+    tags: [Fleet assets]
+    operationId: getFleetMaterialGroup
+    summary: One material group
+    description: Requires `FLEET_ASSET_READ`. The `ETag` is the version `PUT` sends back in `If-Match`.
+    responses:
+      "200":
+        description: The record.
+        headers:
+          ETag:
+            schema: { type: string }
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetMaterialGroup" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+  put:
+    tags: [Fleet assets]
+    operationId: updateFleetMaterialGroup
+    summary: Rename a material group
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. The code never changes. 409 `concurrent-modification` for a stale `If-Match`.
+
+    parameters:
+      - $ref: "#/components/parameters/ifMatch"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EditFleetMaterialGroupRequest" }
+    responses:
+      "204": { $ref: "#/components/responses/NoContent" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/material-groups/{id}/deactivate:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identifier of the material group.
+  post:
+    tags: [Fleet assets]
+    operationId: deactivateFleetMaterialGroup
+    summary: Switch a material group off, with a reason
+    description: Requires `FLEET_ASSET_MANAGE`. 409 `material-group-already-inactive`. Audited with the reason.
+    parameters:
+      - $ref: "#/components/parameters/ifMatchOptional"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ReasonRequest" }
+    responses:
+      "204": { $ref: "#/components/responses/NoContent" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/material-groups/{id}/reactivate:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identifier of the material group.
+  post:
+    tags: [Fleet assets]
+    operationId: reactivateFleetMaterialGroup
+    summary: Switch a material group back on, with a reason
+    description: Requires `FLEET_ASSET_MANAGE`. 409 `material-group-not-inactive`.
+    parameters:
+      - $ref: "#/components/parameters/ifMatchOptional"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ReasonRequest" }
+    responses:
+      "204": { $ref: "#/components/responses/NoContent" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/asset-models:
+  get:
+    tags: [Fleet assets]
+    operationId: listFleetAssetModels
+    summary: Models by type and code
+    description: |
+      Requires `FLEET_ASSET_READ`. The active models unless `status` says otherwise; narrow by `typeId`, `groupId`, or `q` (code or name).
+
+    parameters:
+      - name: typeId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: groupId
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/activeStatus"
+      - $ref: "#/components/parameters/q"
+      - $ref: "#/components/parameters/cursor"
+      - $ref: "#/components/parameters/limit"
+    responses:
+      "200":
+        description: One page.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetAssetModelSlice" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+  post:
+    tags: [Fleet assets]
+    operationId: createFleetAssetModel
+    summary: Add a model of an asset type
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. The attribute profile (NONE, TYRE or BATTERY) decides which attributes are required: a tyre needs `tyreSize` and a `plyRating` from 1 to 40, a battery `capacityAh` and `voltage` above zero (409 `model-attributes-invalid`). 409 `model-code-taken`.
+
+    parameters:
+      - $ref: "#/components/parameters/idempotencyKey"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CreateFleetAssetModelRequest" }
+    responses:
+      "201": { $ref: "#/components/responses/Created" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/asset-models/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identifier of the model.
+  get:
+    tags: [Fleet assets]
+    operationId: getFleetAssetModel
+    summary: One model
+    description: Requires `FLEET_ASSET_READ`. The `ETag` is the version `PUT` sends back in `If-Match`.
+    responses:
+      "200":
+        description: The record.
+        headers:
+          ETag:
+            schema: { type: string }
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetAssetModel" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+  put:
+    tags: [Fleet assets]
+    operationId: updateFleetAssetModel
+    summary: Edit a model
+    description: |
+      Requires `FLEET_ASSET_MANAGE`. The name, group and attributes are edited together; the code, type and profile never change. 409 `model-attributes-invalid`, `concurrent-modification`.
+
+    parameters:
+      - $ref: "#/components/parameters/ifMatch"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EditFleetAssetModelRequest" }
+    responses:
+      "204": { $ref: "#/components/responses/NoContent" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/asset-models/{id}/deactivate:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identifier of the model.
+  post:
+    tags: [Fleet assets]
+    operationId: deactivateFleetAssetModel
+    summary: Switch a model off, with a reason
+    description: Requires `FLEET_ASSET_MANAGE`. An inactive model is not offered for new items; items that carry it keep it. 409 `model-already-inactive`.
+    parameters:
+      - $ref: "#/components/parameters/ifMatchOptional"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ReasonRequest" }
+    responses:
+      "204": { $ref: "#/components/responses/NoContent" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }
+
+/api/v1/fleet/asset-models/{id}/reactivate:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identifier of the model.
+  post:
+    tags: [Fleet assets]
+    operationId: reactivateFleetAssetModel
+    summary: Switch a model back on, with a reason
+    description: Requires `FLEET_ASSET_MANAGE`. 409 `model-not-inactive`.
+    parameters:
+      - $ref: "#/components/parameters/ifMatchOptional"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ReasonRequest" }
+    responses:
+      "204": { $ref: "#/components/responses/NoContent" }
+      "401": { $ref: "#/components/responses/Unauthorized" }
+      "403": { $ref: "#/components/responses/Forbidden" }
+      "404": { $ref: "#/components/responses/NotFound" }
+      "400": { $ref: "#/components/responses/BadRequest" }
+      "409": { $ref: "#/components/responses/Conflict" }

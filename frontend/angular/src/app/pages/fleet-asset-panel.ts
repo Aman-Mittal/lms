@@ -25,6 +25,7 @@ import {
   needsConfirmation, statusActionLabel, statusConsequence, statusTargets, type AssetStatus, type FleetAssetRow, type FleetMovementRow,
   type FleetTypeRow, type HolderKind,
 } from '../../../../shared/fleet-assets';
+import type { ModelRow } from '../../../../shared/fleet-stock';
 import { formatDateTime, labelFor } from '../../../../shared/format';
 
 /** What the desk is told when an action did not go through. */
@@ -65,6 +66,11 @@ export interface FleetRefusal {
                    (input)="make.set($any($event.target).value)" />
             <input name="model" placeholder="Model" aria-label="Edit model" data-testid="fa-edit-model" [value]="model()"
                    (input)="model.set($any($event.target).value)" />
+            <select name="modelId" aria-label="Edit catalogue model" data-testid="fa-edit-model-id" [value]="modelId()"
+                    (change)="modelId.set($any($event.target).value)">
+              <option value="" [selected]="modelId() === ''">No catalogue model</option>
+              @for (m of modelChoices(); track m.id) { <option [value]="m.id" [selected]="m.id === modelId()">{{ m.code }}</option> }
+            </select>
             <input name="purchase" type="date" aria-label="Edit purchase date" data-testid="fa-edit-purchase-date"
                    [value]="purchased()" (input)="purchased.set($any($event.target).value)" />
           </div>
@@ -189,6 +195,8 @@ export class FleetAssetPanel {
 
   readonly asset = input.required<FleetAssetRow>();
   readonly types = input<FleetTypeRow[]>([]);
+  /** The models known to the desk; the ones of the asset's own type are offered. */
+  readonly models = input<ModelRow[]>([]);
   readonly canManage = input(false);
 
   readonly done = output<string>();
@@ -212,6 +220,9 @@ export class FleetAssetPanel {
   readonly make = signal('');
   readonly model = signal('');
   readonly purchased = signal('');
+  readonly modelId = signal('');
+  /** The models of the asset's own type: the active ones, and the one it carries even if it is off now. */
+  protected readonly modelChoices = computed(() => this.models().filter((m) => m.typeId === this.asset().typeId && (m.active || m.id === this.asset().modelId)));
   readonly assignKind = signal<HolderKind>('BRANCH');
   readonly assignHolder = signal('');
   readonly assignOdometer = signal('');
@@ -245,6 +256,7 @@ export class FleetAssetPanel {
         this.make.set(a.make);
         this.model.set(a.model);
         this.purchased.set(a.purchaseDate);
+        this.modelId.set(a.modelId);
         const targets = statusTargets(a.status);
         if (!targets.includes(this.target())) {
           this.target.set(targets[0] ?? 'DAMAGED');
@@ -334,6 +346,7 @@ export class FleetAssetPanel {
     const a = this.asset();
     return this.act(() => this.gateway.updateFleetAsset(a.id, a.version, {
       serialNo: this.serial(), make: this.make(), model: this.model(), purchaseDate: this.purchased(),
+      modelId: this.modelId(),
     }), 'The details are saved.', () => undefined);
   }
 

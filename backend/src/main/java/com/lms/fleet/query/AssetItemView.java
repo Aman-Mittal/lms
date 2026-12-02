@@ -43,5 +43,7 @@ public record AssetItemView(
         String holderLabel,
         Long fitOdometerKm,
         long totalKm,
-        Long version) {
+        Long version,
+        UUID modelId,
+        String modelName) {
 }
