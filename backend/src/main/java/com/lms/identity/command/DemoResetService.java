@@ -167,6 +167,10 @@ public class DemoResetService {
                 .param("tenantId", tenantId)
                 .query((rs, row) -> row)
                 .list();
+        jdbc.sql("SELECT seed_fleet_stock_access_policies(:tenantId)")
+                .param("tenantId", tenantId)
+                .query((rs, row) -> row)
+                .list();
         audit.record("DEMO_RESET", "TENANT", tenantId, null,
                 Json.object("tenantCode", demo.tenantCode(), "rowsDeleted", Long.toString(deleted)));
         return new Outcome(demo.tenantCode(), deleted, false, Instant.now());
