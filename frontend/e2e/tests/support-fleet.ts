@@ -29,7 +29,7 @@ import { STUB_UNITS, unitId } from './support-users';
 export { unitId };
 
 /** What the holder of the desk may do; a spec drops some to see what the screens no longer offer. */
-export const FLEET_PERMISSIONS = ['FLEET_ASSET_READ', 'FLEET_ASSET_MANAGE'];
+export const FLEET_PERMISSIONS = ['FLEET_ASSET_READ', 'FLEET_ASSET_MANAGE', 'FLEET_FUEL_RATE_MANAGE'];
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'ETag' };
 const preflight = { status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } };
@@ -60,11 +60,13 @@ export type Kind = 'BRANCH' | 'VEHICLE' | 'DRIVER' | 'TRIP';
 export interface StubType {
   id: string; code: string; name: string; category: string; uom: string; allowedHolderKinds: Kind[];
   odometerTracked: boolean; systemType: boolean; active: boolean; version: number;
+  /** Only a consumable has them. */
+  costingMethod?: string; fuelGrade?: string;
 }
 
 export interface StubAsset {
   id: string; typeId: string; assetNo: string; serialNo?: string; make?: string; model?: string; purchaseDate?: string;
-  status: string; holderKind?: Kind; holderId?: string; fitOdometerKm?: number; totalKm: number; version: number;
+  status: string; holderKind?: Kind; holderId?: string; fitOdometerKm?: number; totalKm: number; version: number; modelId?: string;
 }
 
 export interface StubMovement {
@@ -233,7 +235,7 @@ export async function stubFleet(page: Page): Promise<FleetStub> {
       }
       const created: StubType = { id: uuid(), code: String(body.code).toUpperCase(), name: body.name, category: body.category,
         uom: body.uom || 'EA', allowedHolderKinds: body.allowedHolderKinds, odometerTracked: Boolean(body.odometerTracked),
-        systemType: false, active: true, version: 0 };
+        systemType: false, active: true, version: 0, costingMethod: body.costingMethod ?? 'FIFO', fuelGrade: body.fuelGrade };
       stub.types.push(created);
       return route.fulfill(json({ id: created.id }, 201));
     }
@@ -287,7 +289,7 @@ export async function stubFleet(page: Page): Promise<FleetStub> {
         return problem(409, 'asset-number-taken', 'That number is used');
       }
       const a = stub.seed(t.code, assetNo);
-      Object.assign(a, { serialNo: body.serialNo, make: body.make, model: body.model, purchaseDate: body.purchaseDate });
+      Object.assign(a, { serialNo: body.serialNo, make: body.make, model: body.model, purchaseDate: body.purchaseDate, modelId: body.modelId });
       return json({ id: a.id }, 201);
     };
     const systemType = (code: string, name: string, kinds: Kind[]) => {
@@ -370,7 +372,7 @@ export async function stubFleet(page: Page): Promise<FleetStub> {
       return route.fulfill(refused);
     }
     if (rest.length === 1 && method === 'PUT') {
-      Object.assign(a, { serialNo: body.serialNo, make: body.make, model: body.model, purchaseDate: body.purchaseDate });
+      Object.assign(a, { serialNo: body.serialNo, make: body.make, model: body.model, purchaseDate: body.purchaseDate, modelId: body.modelId });
       a.version += 1;
       return route.fulfill(none());
     }
