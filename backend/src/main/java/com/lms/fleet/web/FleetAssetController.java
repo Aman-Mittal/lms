@@ -92,7 +92,7 @@ public class FleetAssetController {
     @PostMapping("/api/v1/fleet/assets")
     public ResponseEntity<IdResponse> create(@Valid @RequestBody CreateAssetRequest request) {
         UUID id = items.create(request.typeId(), request.orgUnitId(), request.assetNo(), request.serialNo(),
-                request.make(), request.model(), request.purchaseDate());
+                request.make(), request.model(), request.purchaseDate(), request.modelId());
         return ResponseEntity.created(URI.create("/api/v1/fleet/assets/" + id)).body(new IdResponse(id));
     }
 
@@ -116,7 +116,7 @@ public class FleetAssetController {
                                      @RequestHeader(value = "If-Match", required = false) String ifMatch,
                                      @Valid @RequestBody EditAssetRequest request) {
         items.edit(id, IfMatch.version(ifMatch, "the asset's version"), request.serialNo(), request.make(),
-                request.model(), request.purchaseDate());
+                request.model(), request.purchaseDate(), request.modelId());
         return ResponseEntity.noContent().build();
     }
 
@@ -167,7 +167,7 @@ public class FleetAssetController {
     }
 
     public record CreateAssetRequest(@NotNull UUID typeId, @NotNull UUID orgUnitId, @NotBlank String assetNo,
-                                     String serialNo, String make, String model, LocalDate purchaseDate) {
+                                     String serialNo, String make, String model, LocalDate purchaseDate, UUID modelId) {
     }
 
     public record QuickAddContainerRequest(@NotNull UUID orgUnitId, @NotBlank String containerNo, String make,
@@ -178,7 +178,7 @@ public class FleetAssetController {
                                        LocalDate purchaseDate) {
     }
 
-    public record EditAssetRequest(String serialNo, String make, String model, LocalDate purchaseDate) {
+    public record EditAssetRequest(String serialNo, String make, String model, LocalDate purchaseDate, UUID modelId) {
     }
 
     public record AssignRequest(@NotNull HolderKind holderKind, @NotNull UUID holderId,

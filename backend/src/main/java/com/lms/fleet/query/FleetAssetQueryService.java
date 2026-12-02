@@ -40,7 +40,8 @@ public class FleetAssetQueryService {
             rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"), rs.getString("category"),
             rs.getString("uom"), Arrays.stream(rs.getString("holders").split(",")).filter(s -> !s.isBlank()).toList(),
             rs.getBoolean("odometer_tracked"), rs.getBoolean("system_type"), rs.getBoolean("active"),
-            rs.getLong("item_count"), rs.getObject("version", Long.class));
+            rs.getLong("item_count"), rs.getObject("version", Long.class), rs.getString("costing_method"),
+            rs.getString("fuel_grade"));
 
     private static final RowMapper<AssetItemView> ITEM = (rs, row) -> new AssetItemView(
             rs.getObject("id", UUID.class), rs.getObject("type_id", UUID.class), rs.getString("type_code"),
@@ -49,7 +50,7 @@ public class FleetAssetQueryService {
             rs.getString("make"), rs.getString("model"), rs.getObject("purchase_date", java.time.LocalDate.class),
             rs.getString("status"), rs.getString("holder_kind"), rs.getObject("holder_id", UUID.class),
             rs.getString("holder_label"), rs.getObject("fit_odometer_km", Long.class), rs.getLong("total_km"),
-            rs.getObject("version", Long.class));
+            rs.getObject("version", Long.class), rs.getObject("model_id", UUID.class), rs.getString("model_name"));
 
     private static final RowMapper<AssetMovementView> MOVEMENT = (rs, row) -> new AssetMovementView(
             rs.getObject("id", UUID.class), rs.getString("movement_type"), rs.getString("from_status"),
@@ -61,7 +62,7 @@ public class FleetAssetQueryService {
 
     private static final String TYPE_SELECT = """
             SELECT t.id, t.code, t.name, t.category, t.uom, array_to_string(t.allowed_holder_kinds, ',') AS holders,
-                   t.odometer_tracked, t.system_type, t.active, t.version,
+                   t.odometer_tracked, t.system_type, t.active, t.version, t.costing_method, t.fuel_grade,
                    (SELECT count(*) FROM fleet_asset_item i WHERE i.type_id = t.id) AS item_count
               FROM fleet_asset_type t
             """;
@@ -76,7 +77,8 @@ public class FleetAssetQueryService {
                         WHEN 'DRIVER' THEN (SELECT d.full_name FROM driver d WHERE d.id = i.holder_driver_id)
                         WHEN 'TRIP' THEN (SELECT x.trip_no FROM trip x WHERE x.id = i.holder_trip_id)
                    END AS holder_label,
-                   i.fit_odometer_km, i.total_km, i.version
+                   i.fit_odometer_km, i.total_km, i.version, i.model_id,
+                   (SELECT m.name FROM fleet_asset_model m WHERE m.id = i.model_id) AS model_name
               FROM fleet_asset_item i
               JOIN fleet_asset_type t ON t.id = i.type_id
             """;
