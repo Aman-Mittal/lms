@@ -153,6 +153,7 @@ class AccessPolicyApiTest {
                 "driver-write-org-subtree",
                 "exception-close-holding-limit",
                 "fleet-asset-write-org-subtree",
+                "fleet-stock-write-org-subtree",
                 "inventory-adjust-org-subtree",
                 "invoice-approval-limit",
                 "itinerary-write-org-subtree",
